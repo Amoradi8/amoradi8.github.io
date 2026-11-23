@@ -1,0 +1,17 @@
+# Files in this folder that index.html doesn't use; kept locally, not published.
+
+# Windows download metadata (created when copying files from Windows)
+*:Zone.Identifier
+*Zone.Identifier
+
+# Unused originals / leftovers
+/spots_linedup.JPG
+/Screenshot*.png
+/spot.glb
+images/pubs/vlm-motor-response-poster.jpg
+
+# Editor / OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
