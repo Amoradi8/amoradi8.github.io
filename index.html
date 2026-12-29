@@ -106,7 +106,7 @@
   .btn.icon.primary:hover { color: #111; }
   .btn.icon svg { width: 19px; height: 19px; }
   .hint { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font-family: var(--mono);
-    font-size: 12px; color: var(--dim); z-index: 2; pointer-events: none; }
+    font-size: 12px; color: var(--text); text-shadow: 0 1px 6px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.8); z-index: 2; pointer-events: none; }
   #status { position: absolute; top: 62%; left: 0; right: 0; text-align: center; font-family: var(--mono);
     font-size: 13px; color: #6b7684; z-index: 3; padding: 0 24px; line-height: 1.6; }
   #status.err { color: #ff6b5c; }
@@ -235,13 +235,13 @@
         <a class="btn icon" href="mailto:arian8moradi@gmail.com" aria-label="Email" title="arian8moradi@gmail.com"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m3 6 9 7 9-7"/></svg></a>
         <a class="btn icon" href="https://www.linkedin.com/in/arian-moradi" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a>
         <a class="btn icon" href="https://scholar.google.com/citations?user=F4lKMhYAAAAJ&amp;hl=en" target="_blank" rel="noopener" aria-label="Google Scholar" title="Google Scholar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5.242 13.769L0 9.5 12 0l12 9.5-5.242 4.269C17.548 11.249 14.978 9.5 12 9.5c-2.977 0-5.548 1.748-6.758 4.269zM12 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/></svg></a>
-        <a class="btn" href="AMoradi2027_CV%20(1).pdf" target="_blank" rel="noopener">CV</a>
+        <a class="btn" href="Arian_Moradi_CV.pdf" target="_blank" rel="noopener">CV</a>
       </div>
     </div>
   </div>
   <div id="status">Loading Spot…</div>
   <div class="hint">drag to orbit</div>
-  <button id="danceBtn" type="button">⏸ pause dance</button>
+  <button id="danceBtn" type="button">♪ macarena</button>
 </header>
 
 <main>
@@ -513,7 +513,8 @@ document.querySelectorAll('.thumb.slides').forEach(box => {
 });
 
 /* =========================================================
-   Three Spots doing the Macarena.
+   Three Spots keeping an eye on the visitor (and, on request,
+   doing the Macarena).
    models/spot/spot.glb holds one mesh per URDF link (body + hip,
    upper leg and lower leg for each leg), converted from ROS's
    spot_description. Below, the joint tree from spot.urdf is
@@ -521,8 +522,8 @@ document.querySelectorAll('.thumb.slides').forEach(box => {
    pose is just real joint angles — mostly inside Spot's actual
    joint limits. The Spot Arm (7 joints) comes from the RAI
    Institute's spot_description and rides on top as the "head".
-   The robot sits back on its hind legs and uses its front legs
-   as arms.
+   To dance, the robot sits back on its hind legs and uses its
+   front legs as arms.
    ========================================================= */
 const CONFIG = {
   modelUrl: 'models/spot/spot.glb',
@@ -544,20 +545,44 @@ const CONFIG = {
 const D = Math.PI / 180;
 const hero = document.querySelector('.hero');
 const scene = new THREE.Scene();
-// daytime sky: deep blue overhead fading to a pale blue horizon, with drifting clouds (see sky dome)
+// daytime sky: deep blue overhead fading to a pale blue horizon, with volumetric clouds (see below)
 const SKY = { top: 0x163d75, horizon: 0x8ab2d4 };
-const wind = { value: 0 };   // seconds of animation time: sways the grass and drifts the clouds
+const wind = { value: 0 };   // seconds of animation time: sways the plants and drifts the clouds
+const COARSE = matchMedia('(pointer: coarse)').matches;   // phones and tablets
+/* How much detail to draw. Starts high (lower on phones) and steps down if frames come slowly. */
+const QUALITY = [
+  { density: 1,    clouds: 0.5,  steps: 60, cloudEvery: 1, pixelRatio: 2 },
+  { density: 0.55, clouds: 0.4,  steps: 44, cloudEvery: 2, pixelRatio: 1.5 },
+  { density: 0.28, clouds: 0.28, steps: 32, cloudEvery: 2, pixelRatio: 1 },
+];
+const quality = { level: 0, density: { value: 1 }, clouds: 0.5, steps: 60, cloudEvery: 1 };
 scene.background = new THREE.Color(SKY.horizon);
 scene.fog = new THREE.Fog(SKY.horizon, 20, 50);   // ground fades into the horizon colour
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
+/* Tone mapping: the highlight roll-off from Khronos "PBR Neutral", a curve made for showing products
+   in their true colours. Everything below START is left alone; brighter light eases toward white
+   instead of clipping. (Its small dark-end offset is left out: it would tint the shaded grass.)
+   The sky isn't affected: it draws its final colours directly. */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }', `
+  vec3 CustomToneMapping( vec3 color ) {
+    const float START = 0.76, DESATURATION = 0.03;
+    color *= toneMappingExposure;
+    float peak = max( color.r, max( color.g, color.b ) );
+    if ( peak < START ) return color;
+    float d = 1.0 - START, newPeak = 1.0 - d * d / ( peak + d - START );
+    color *= newPeak / peak;
+    return mix( color, vec3( newPeak ), 1.0 - 1.0 / ( DESATURATION * ( peak - newPeak ) + 1.0 ) );
+  }` );
+renderer.toneMapping = THREE.CustomToneMapping;
+renderer.toneMappingExposure = 1;
 document.getElementById('scene').appendChild(renderer.domElement);
 
-const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 120);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 500);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.enableZoom = false;   // page scroll must keep working
@@ -570,6 +595,14 @@ if (matchMedia('(pointer: coarse)').matches) {
   document.querySelector('.hint').style.display = 'none';
 }
 
+function setQuality(level) {
+  const q = QUALITY[level];
+  quality.level = level;
+  quality.density.value = q.density; quality.clouds = q.clouds; quality.steps = q.steps; quality.cloudEvery = q.cloudEvery;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+}
+setQuality(COARSE ? 1 : 0);
+
 function frame() {
   const w = hero.clientWidth, h = hero.clientHeight, aspect = w / h;
   renderer.setSize(w, h);
@@ -580,7 +613,7 @@ function frame() {
   controls.target.set(0, 3.4 + dist * 0.06, 0);  // higher target = robots sit lower, under the hero text
   camera.updateProjectionMatrix();
   controls.update();
-  scene.fog.near = dist + 6; scene.fog.far = dist + 40;
+  scene.fog.near = dist + 8; scene.fog.far = dist + 125;   // haze thickens toward the treeline
 }
 frame();
 addEventListener('resize', frame);
@@ -607,24 +640,295 @@ const envGlow = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBa
 envGlow.position.set(0, 30, 0); envGlow.rotation.x = Math.PI / 2; envScene.add(envGlow);
 scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 
-/* ---------- sky dome ---------- */
-/* Clouds: a noise layer projected onto a high plane, domain-warped so the shapes slowly
-   change, drifting with the wind. A second sample toward the sun darkens the parts that
-   sit in a cloud's own shadow, giving bright tops and grey-blue undersides. */
-const sun = new THREE.Vector3(6, 14, 8).normalize();   // cloud shading direction (follows the sun or moon)
+/* ---------- ground ----------
+   All generated here, so there are no images to download. A small tileable map says where the
+   dirt patches and plant colonies are; the floor, the grass and the foliage all read the same
+   map, so they always agree. Close-up detail comes from two finer textures (matted grass, soil). */
+const GROUND = { size: 640, tile: 20, grid: 256 };   // the map repeats every `tile` world units
+const ROBOT_X = [-CONFIG.spacing, 0, CONFIG.spacing];
+const hash = (i, j, s) => {
+  let h = (i * 374761393 + j * 668265263 + s * 982451653) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+};
+function vnoise(x, y, period, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const w = a => ((a % period) + period) % period;
+  const a = hash(w(xi), w(yi), seed), b = hash(w(xi + 1), w(yi), seed);
+  const c = hash(w(xi), w(yi + 1), seed), d = hash(w(xi + 1), w(yi + 1), seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y, base, seed) {   // x, y in [0,1); tiles seamlessly
+  let sum = 0, amp = 0.5;
+  for (let o = 0, f = base; o < 5; o++, f *= 2, amp *= 0.5) sum += amp * vnoise(x * f, y * f, f, seed + o);
+  return sum;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+const fieldMap = (() => {   // R dirt, G light/dark tone, B and A where different plants grow
+  const G = GROUND.grid, px = new Uint8Array(G * G * 4);
+  for (let j = 0, k = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const u = i / G, v = j / G;
+    px[k++] = 255 * smooth(0.57, 0.64, fbm(u, v, 3, 11));
+    px[k++] = 255 * fbm(u, v, 8, 37);
+    px[k++] = 255 * fbm(u, v, 5, 71);
+    px[k++] = 255 * fbm(u, v, 6, 113);
+  }
+  const tex = new THREE.DataTexture(px, G, G, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+/* ---------- volumetric clouds ----------
+   Real 3D clouds: every frame a half-resolution pass marches rays through a layer of noise
+   1-3 km up, with a second short march toward the sun for self-shadowing. Each frame uses a
+   different ray offset and is blended with the previous ones (re-aimed when the camera turns),
+   which hides the coarse steps. The sky dome then draws the result behind the scene. */
+const sun = new THREE.Vector3(6, 14, 8).normalize();   // direction of the main light (set by applySky)
+const cloudSun = sun.clone();                          // what lights the clouds: the sun, or the visible moon at night
 const MOON_DIR = new THREE.Vector3(0.37, 0.156, -0.916).normalize();   // low in the upper right of the default view
-const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 16), new THREE.ShaderMaterial({
+
+const CLOUD_START = '6.0, 0.0';   // which part of the (endless) cloud field is overhead when the page opens
+
+// full-screen pass helper
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quadScene = new THREE.Scene();
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+quad.frustumCulled = false; quadScene.add(quad);
+function drawPass(material, target) {
+  quad.material = material;
+  renderer.setRenderTarget(target);
+  renderer.render(quadScene, quadCam);
+  renderer.setRenderTarget(null);
+}
+
+// tileable 3D noise: drawn slice by slice on the GPU, then repacked as a volume texture.
+// R = puffy base shape, G/B/A = finer and finer cells used to erode the edges.
+function makeCloudVolume(N) {
+  const cols = 16, rows = N / cols;
+  const target = new THREE.WebGLRenderTarget(N * cols, N * rows, { depthBuffer: false,
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      const float N = ${N}.0;
+      vec3 rnd(ivec3 c, int per) {
+        uvec3 v = uvec3((c % per + per) % per) + uint(per) * 17u;
+        v = v * 1664525u + 1013904223u;
+        v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+        v ^= v >> 16u;
+        v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+        return vec3(v) / 4294967295.0;
+      }
+      float grad(ivec3 i, vec3 f, ivec3 o, int per) { return dot(rnd(i + o, per) * 2.0 - 1.0, f - vec3(o)); }
+      float perlin(vec3 p, int per) {
+        p *= float(per);
+        ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return mix(mix(mix(grad(i, f, ivec3(0,0,0), per), grad(i, f, ivec3(1,0,0), per), u.x),
+                       mix(grad(i, f, ivec3(0,1,0), per), grad(i, f, ivec3(1,1,0), per), u.x), u.y),
+                   mix(mix(grad(i, f, ivec3(0,0,1), per), grad(i, f, ivec3(1,0,1), per), u.x),
+                       mix(grad(i, f, ivec3(0,1,1), per), grad(i, f, ivec3(1,1,1), per), u.x), u.y), u.z);
+      }
+      float worley(vec3 p, int per) {
+        p *= float(per);
+        ivec3 i = ivec3(floor(p)); vec3 f = fract(p);
+        float d = 1.0;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+          vec3 r = vec3(x, y, z) + rnd(i + ivec3(x, y, z), per) - f;
+          d = min(d, dot(r, r));
+        }
+        return 1.0 - sqrt(d);
+      }
+      float cells(vec3 p, int per) { return worley(p, per) * 0.625 + worley(p, per * 2) * 0.25 + worley(p, per * 4) * 0.125; }
+      void main() {
+        vec2 tile = floor(gl_FragCoord.xy / N);
+        vec3 p = vec3(mod(gl_FragCoord.xy, N), tile.x + tile.y * ${cols}.0 + 0.5) / N;
+        float pn = 0.5 + 0.5 * (perlin(p, 4) + perlin(p, 8) * 0.5 + perlin(p, 16) * 0.25) * 1.1;
+        float w = cells(p, 4);
+        float base = clamp((pn - (w - 1.0)) / (2.0 - w), 0.0, 1.0);   // noise "inflated" by cells
+        gl_FragColor = vec4(base, w, cells(p, 8), worley(p, 16) * 0.7 + worley(p, 32) * 0.3);
+      }`,
+  });
+  drawPass(mat, target);
+  const atlas = new Uint8Array(N * N * N * 4), volume = new Uint8Array(N * N * N * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, N * cols, N * rows, atlas);
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) {
+    const from = ((Math.floor(z / cols) * N + y) * N * cols + (z % cols) * N) * 4;
+    volume.set(atlas.subarray(from, from + N * 4), (z * N + y) * N * 4);
+  }
+  target.dispose(); mat.dispose();
+  const tex = new THREE.DataTexture3D(volume, N, N, N);
+  tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const clouds = !renderer.capabilities.isWebGL2 ? null : (() => {   // very old browsers just get a clear sky
+  const halfFloat = !!renderer.extensions.get('EXT_color_buffer_float');
+  const makeTarget = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false,
+    type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType });
+  let now = makeTarget(), last = makeTarget(), frameNo = 0, fresh = true, skipped = 0;
+  const camRot = new THREE.Matrix3(), lastRot = new THREE.Matrix3(), tan = new THREE.Vector2(), lastTan = new THREE.Vector2();
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: {
+      uVol: { value: makeCloudVolume(COARSE ? 64 : 128) }, uLast: { value: null },
+      uRot: { value: camRot }, uLastRot: { value: lastRot }, uTan: { value: tan }, uLastTan: { value: lastTan },
+      uTime: wind, uFrame: { value: 0 }, uBlend: { value: 1 }, uSteps: { value: 60 }, uSize: { value: new THREE.Vector2() },
+      uSun: { value: cloudSun }, uField: { value: fieldMap },
+      uLit: { value: new THREE.Color(0xfffaf2) }, uDark: { value: new THREE.Color(0x8594ad) }, uHaze: { value: new THREE.Color(SKY.horizon) },
+    },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      precision highp sampler3D;
+      uniform sampler3D uVol; uniform sampler2D uLast; uniform sampler2D uField;
+      uniform mat3 uRot; uniform mat3 uLastRot; uniform vec2 uTan; uniform vec2 uLastTan; uniform vec2 uSize;
+      uniform float uTime; uniform float uFrame; uniform float uBlend; uniform float uSteps;
+      uniform vec3 uSun; uniform vec3 uLit; uniform vec3 uDark; uniform vec3 uHaze;
+      // kilometres; the layer curves with the Earth so clouds sink toward the horizon
+      const float R = 6360.0, BASE = 0.8, TOP = 2.3;
+      float shell(float up, float alt) { float b = R * up; return sqrt(b * b + 2.0 * R * alt + alt * alt) - b; }
+      float remap(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }
+      vec2 drift() { return uTime * vec2(0.012, 0.004) + vec2(${CLOUD_START}); }
+
+      // where clouds are, and how tall they grow there (0 = clear sky)
+      float coverAt(vec2 xz) {
+        vec2 g = (xz + drift()) / 44.0 * 256.0 - 0.5, i = floor(g), k = g - i;
+        vec4 f = textureLod(uField, (i + k * k * (3.0 - 2.0 * k) + 0.5) / 256.0, 0.0);   // smoothed, so the coarse map shows no facets
+        return smoothstep(0.525, 0.65, f.b * 0.62 + f.a * 0.38);
+      }
+      // p.y is height within the layer (0..1), xz are kilometres
+      float density(vec3 p, float cover, bool fine) {
+        float y = p.y, tall = 0.25 + 0.75 * cover;
+        if (y < 0.0 || y > tall) return 0.0;
+        vec3 q = vec3(p.x, y * (TOP - BASE), p.z); q.xz += drift();
+        vec4 vol = textureLod(uVol, q * 0.27 + vec3(0.0, uTime * 0.0006, 0.0), 0.0);
+        float shape = vol.r, base = 0.16 * (1.0 - vol.b);
+        float profile = smoothstep(base * 0.4, base + 0.12, y) * sqrt(1.0 - y / tall);   // flattish base, domed top
+        float d = remap(shape, 1.0 - profile * smoothstep(0.0, 0.45, cover) * 0.8, 1.0);
+        if (d <= 0.0 || !fine) return d;
+        vec3 cell = textureLod(uVol, q * 0.8 - vec3(0.0, uTime * 0.0016, 0.0), 0.0).gba;
+        float bite = 1.0 - dot(cell, vec3(0.5, 0.3, 0.2));
+        bite = mix(1.0 - bite, bite, clamp(y * 8.0, 0.0, 1.0));   // wispy underneath, billowy on top
+        return remap(d, bite * 0.62, 1.0);
+      }
+      float hg(float c, float g) { float k = 1.0 + g * g - 2.0 * g * c; return (1.0 - g * g) / (k * sqrt(k)); }
+
+      void main() {
+        vec2 ndc = gl_FragCoord.xy / uSize * 2.0 - 1.0;
+        vec3 dir = normalize(uRot * vec3(ndc * uTan, -1.0));
+        vec4 col = vec4(0.0);
+        if (dir.y > 0.004) {
+          float t0 = shell(dir.y, BASE), t1 = min(shell(dir.y, TOP), t0 + 26.0);
+          float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715))));
+          // long strides through clear air, short ones inside clouds
+          float stride = 0.55 * 60.0 / uSteps, fineStep = 0.085 * (1.0 + t0 * 0.055) * 60.0 / uSteps;
+          float t = t0 + stride * jitter, through = 1.0, tSum = 0.0, wSum = 0.0;
+          float toSun = dot(dir, uSun);
+          float lining = hg(toSun, 0.75) * 0.10;            // bright rims when looking toward the light
+          float tau = 0.0;
+          int careful = 0;
+          vec3 light = vec3(0.0);
+          for (int i = 0; i < 128; i++) {
+            if (t > t1 || through < 0.03 || float(i) > uSteps * 1.6) break;
+            // height above the curved ground
+            float alt = t * dir.y + t * t * (1.0 - dir.y * dir.y) / (2.0 * R);
+            vec3 p = vec3(dir.x * t, (alt - BASE) / (TOP - BASE), dir.z * t);
+            float cover = coverAt(p.xz);
+            if (cover <= 0.0) {
+              if (careful > 0) { careful--; t += fineStep; } else t += stride;
+              continue;
+            }
+            if (careful == 0) { careful = int(stride / fineStep) + 2; t = max(t0, t - stride + fineStep * jitter); continue; }   // entered a cloud: back up
+            careful = int(stride / fineStep) + 2;
+            float d = density(p, cover, true);
+            if (d > 0.0) {
+              if (through > 0.12) {   // deep inside, the last shading is close enough
+                float shade = 0.0, step = 0.08, reach = 0.0;
+                for (int j = 0; j < 4; j++) {
+                  reach += step;
+                  vec3 s = p + vec3(uSun.x, uSun.y / (TOP - BASE), uSun.z) * reach;
+                  shade += density(s, cover, false) * step;
+                  step *= 1.9;
+                }
+                tau = shade * 11.0;
+              }
+              // direct light plus a softer, deeper-reaching term standing in for multiple scattering
+              float direct = 0.62 * exp(-tau) + 0.38 * exp(-tau * 0.22);
+              direct *= 1.0 - 0.3 * exp(-d * 12.0);                 // darker creases between the billows
+              vec3 c = mix(uDark * (0.82 + 0.34 * p.y), uLit, clamp(direct * 1.15, 0.0, 1.0));
+              c += uLit * lining * exp(-tau * 0.5);
+              float seg = 1.0 - exp(-d * 26.0 * fineStep);
+              light += c * seg * through;
+              tSum += t * seg * through; wSum += seg * through;
+              through *= 1.0 - seg;
+            }
+            t += fineStep;
+          }
+          float a = 1.0 - through;
+          if (wSum > 0.0) {
+            float haze = 1.0 - exp(-pow(tSum / wSum / 26.0, 1.6));    // distant clouds melt into the horizon
+            light = mix(light, uHaze * a, haze * 0.75);
+            float fade = smoothstep(0.004, 0.035, dir.y) * (1.0 - haze * 0.55);
+            col = vec4(light, a) * fade;
+          }
+        }
+        // where was this direction on screen last frame?
+        vec3 v = transpose(uLastRot) * dir;
+        vec2 was = v.xy / -v.z / uLastTan * 0.5 + 0.5;
+        bool seen = v.z < 0.0 && all(greaterThan(was, vec2(0.0))) && all(lessThan(was, vec2(1.0)));
+        gl_FragColor = seen ? mix(texture2D(uLast, was), col, uBlend) : col;
+      }`,
+  });
+  const u = mat.uniforms, size = new THREE.Vector2();
+  return {
+    uniforms: u,
+    get texture() { return last.texture; }, lastRot, lastTan,
+    render(quality) {
+      if (!fresh && ++skipped < quality.cloudEvery) return;   // the sky dome re-aims the previous result
+      skipped = 0;
+      renderer.getDrawingBufferSize(size);
+      const scale = quality.clouds / Math.max(1, renderer.getPixelRatio() / 1.5);
+      const w = Math.max(4, Math.round(size.x * scale)), h = Math.max(4, Math.round(size.y * scale));
+      if (w !== now.width || h !== now.height) { now.setSize(w, h); last.setSize(w, h); fresh = true; }
+      camera.updateMatrixWorld();
+      camRot.setFromMatrix4(camera.matrixWorld);
+      tan.y = Math.tan(camera.fov * D / 2); tan.x = tan.y * camera.aspect;
+      if (fresh) { lastRot.copy(camRot); lastTan.copy(tan); }
+      u.uSize.value.set(w, h);
+      u.uFrame.value = frameNo++ % 64;
+      u.uSteps.value = quality.steps;
+      u.uBlend.value = fresh ? 1 : halfFloat ? 0.07 : 0.2;
+      u.uLast.value = last.texture;
+      drawPass(mat, now);
+      [now, last] = [last, now];
+      lastRot.copy(camRot); lastTan.copy(tan); fresh = false;
+    },
+  };
+})();
+
+/* ---------- sky dome: gradient, stars and moon, with the clouds laid over them ---------- */
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
   uniforms: {
     top: { value: new THREE.Color(SKY.top) }, horizon: { value: new THREE.Color(SKY.horizon) },
-    uTime: wind, sunDir: { value: sun }, moonDir: { value: MOON_DIR }, uStars: { value: 0 },
-    cloudLit: { value: new THREE.Color(0xfffaf2) }, cloudDark: { value: new THREE.Color(0x8594ad) },
+    uTime: wind, moonDir: { value: MOON_DIR }, uStars: { value: 0 },
+    uClouds: { value: null }, uHasClouds: { value: clouds ? 1 : 0 },
+    uRot: { value: clouds ? clouds.lastRot : new THREE.Matrix3() }, uTan: { value: clouds ? clouds.lastTan : new THREE.Vector2(1, 1) },
   },
+  // centred on the camera and pinned to the far plane, so it is always behind everything
   vertexShader: `varying vec3 vDir;
-    void main() { vDir = normalize((modelMatrix * vec4(position, 1.0)).xyz - cameraPosition);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform float uTime; uniform vec3 sunDir;
-    uniform vec3 moonDir; uniform float uStars; uniform vec3 cloudLit; uniform vec3 cloudDark;
+    void main() { vDir = position;
+      gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+      gl_Position.z = gl_Position.w; }`,
+  fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform float uTime;
+    uniform vec3 moonDir; uniform float uStars; uniform sampler2D uClouds; uniform float uHasClouds; uniform mat3 uRot; uniform vec2 uTan;
     varying vec3 vDir;
     float hash(vec2 p) {
       p = fract(p * vec2(123.34, 456.21));
@@ -637,16 +941,10 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 16), new THREE.Shad
       return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
                  mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
     }
-    float fbm(vec2 p) {
-      float s = 0.0, a = 0.5;
-      mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-      for (int i = 0; i < 5; i++) { s += a * noise(p); p = m * p; a *= 0.5; }
-      return s;
-    }
     void main() {
       vec3 dir = normalize(vDir);
       float h = clamp(dir.y, 0.0, 1.0);
-      vec3 col = mix(horizon, top, pow(h, 0.3));
+      vec3 col = mix(horizon, top, pow(h, 0.42));
       if (uStars > 0.0 && dir.y > 0.0) {
         // stars: one candidate per small cell of the sky, twinkling at its own rate
         vec3 sc = dir * 220.0, cell = floor(sc);
@@ -659,25 +957,23 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 16), new THREE.Shad
         // moon: soft halo, then the disc with faint markings
         float md = max(dot(dir, moonDir), 0.0);
         col += vec3(0.62, 0.72, 0.95) * (pow(md, 900.0) * 0.35 + pow(md, 60.0) * 0.08) * uStars;
-        float disk = smoothstep(0.99977, 0.99985, md);
-        vec3 moonCol = vec3(0.97, 0.96, 0.9) * (0.82 + 0.18 * fbm((dir.xy - moonDir.xy) * 900.0));
+        float disk = smoothstep(0.99977, 0.99982, md);
+        vec2 mp = (dir.xy - moonDir.xy) * 130.0;
+        float seas = noise(mp + 7.0) * 0.5 + noise(mp * 2.3 + 3.0) * 0.3 + noise(mp * 5.1) * 0.2;
+        vec3 moonCol = vec3(0.97, 0.96, 0.9) * (0.76 + 0.24 * smoothstep(0.2, 0.75, seas));
         col = mix(col, moonCol, disk * uStars);
       }
-      if (dir.y > 0.0) {
-        float t = uTime;
-        vec2 p = dir.xz / (dir.y + 0.08) * 0.9 + vec2(t * 0.02, t * 0.007);   // cloud plane + wind drift
-        vec2 q = vec2(fbm(p + vec2(0.0, t * 0.01)), fbm(p + vec2(5.2 - t * 0.007, 1.3)));   // slow reshaping
-        vec2 w = p + 1.4 * q + vec2(t * 0.006, 0.0);
-        float d = fbm(w);
-        float cover = smoothstep(0.46, 0.74, d);
-        float toward = fbm(w + sunDir.xz * 0.22);   // density between this point and the sun
-        float light = exp(-max(toward - 0.46, 0.0) * 3.2);
-        vec3 cloud = mix(cloudDark, cloudLit, light);   // shadowed .. lit
-        col = mix(col, cloud, cover * smoothstep(0.0, 0.06, dir.y) * 0.95);
+      if (uHasClouds > 0.5) {
+        vec3 v = dir * uRot;   // (inverse rotation) where this direction sits in the cloud pass
+        vec4 c = texture2D(uClouds, v.xy / -v.z / uTan * 0.5 + 0.5);
+        col = col * (1.0 - c.a) + c.rgb;
       }
+      col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;   // hides banding in the gradient
       gl_FragColor = vec4(col, 1.0);
     }`,
 }));
+sky.frustumCulled = false;
+sky.renderOrder = 10;   // after the ground and robots, so hidden sky pixels cost nothing
 scene.add(sky);
 
 /* ---------- time of day ----------
@@ -717,7 +1013,6 @@ function applySky() {
 
   const u = sky.material.uniforms;
   pick('top', u.top.value); pick('horizon', u.horizon.value);
-  pick('cloudLit', u.cloudLit.value); pick('cloudDark', u.cloudDark.value);
   u.uStars.value = Math.max(0, 1 - day - dusk * 0.6);
   pick('horizon', scene.background); pick('horizon', scene.fog.color);
 
@@ -726,7 +1021,12 @@ function applySky() {
   pick('hemiSky', hemi.color); pick('hemiGround', hemi.groundColor); hemi.intensity = num('hemiI');
   key.position.lerpVectors(LIGHT_POS.night.key, LIGHT_POS.day.key, day);
   rim.position.lerpVectors(LIGHT_POS.night.rim, LIGHT_POS.day.rim, day);
-  sun.copy(key.position).normalize();   // clouds are lit from the same side as the robots
+  sun.copy(key.position).normalize();
+  if (clouds) {   // lit from the same side as the robots by day, by the visible moon at night
+    const c = clouds.uniforms;
+    pick('cloudLit', c.uLit.value); pick('cloudDark', c.uDark.value); pick('horizon', c.uHaze.value);
+    cloudSun.lerpVectors(MOON_DIR, sun, day).normalize();
+  }
 
   // reflections of the (daylight) environment map dim at night
   const env = num('env');
@@ -737,169 +1037,528 @@ function applySky() {
 }
 setInterval(applySky, 60 * 1000);   // drift with the clock while the page is open
 
-/* ---------- ground: tileable grass texture with dirt patches ----------
-   Generated on a canvas so there's no image to download. The dirt mask is
-   kept so the 3D grass blades below can avoid the dirt patches. */
-const GROUND = { size: 160, repeat: 8, tex: 1024, grid: 256 };
-const hash = (i, j, s) => {
-  let h = (i * 374761393 + j * 668265263 + s * 982451653) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-};
-function vnoise(x, y, period, seed) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const w = a => ((a % period) + period) % period;
-  const a = hash(w(xi), w(yi), seed), b = hash(w(xi + 1), w(yi), seed);
-  const c = hash(w(xi), w(yi + 1), seed), d = hash(w(xi + 1), w(yi + 1), seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-function fbm(x, y, base, seed) {   // x, y in [0,1); tiles seamlessly
-  let sum = 0, amp = 0.5;
-  for (let o = 0, f = base; o < 5; o++, f *= 2, amp *= 0.5) sum += amp * vnoise(x * f, y * f, f, seed + o);
-  return sum;
-}
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-const G = GROUND.grid, dirtMask = new Float32Array(G * G), tone = new Float32Array(G * G);
-for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-  dirtMask[j * G + i] = smooth(0.57, 0.64, fbm(i / G, j / G, 3, 11));
-  tone[j * G + i] = fbm(i / G, j / G, 8, 37);
-}
-function sampleGrid(arr, u, v) {   // bilinear, wrapping, u/v in canvas space [0,1)
-  const x = u * G - 0.5, y = v * G - 0.5, xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-  const at = (i, j) => arr[(((j % G) + G) % G) * G + (((i % G) + G) % G)];
-  return (at(xi, yi) * (1 - fx) + at(xi + 1, yi) * fx) * (1 - fy) + (at(xi, yi + 1) * (1 - fx) + at(xi + 1, yi + 1) * fx) * fy;
-}
-// world (x, z) -> 0 (grass) .. 1 (dirt), matching the floor's UV mapping
-function dirtAt(x, z) {
-  const fr = a => a - Math.floor(a);
-  const u = fr((x / GROUND.size + 0.5) * GROUND.repeat);
-  const v = fr((-z / GROUND.size + 0.5) * GROUND.repeat);
-  return sampleGrid(dirtMask, u, 1 - v);   // canvas rows run opposite to texture v
-}
-
-function makeGroundTexture() {
-  const N = GROUND.tex, cv = document.createElement('canvas');
+/* ---------- floor ---------- */
+function detailTexture(N, paint) {
+  const cv = document.createElement('canvas');
   cv.width = cv.height = N;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N), px = img.data;
-  const grassDark = [38, 62, 26], grassLight = [92, 124, 52], dirtDark = [78, 58, 40], dirtLight = [128, 98, 68];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = x / N, v = y / N;
-    const d = sampleGrid(dirtMask, u, v), t = sampleGrid(tone, u, v);
-    const r1 = hash(x, y, 3), r2 = hash(x, y, 5);
-    const gk = Math.min(1, Math.max(0, t * 1.3 - 0.15 + (r1 - 0.5) * 0.5));   // blade-scale speckle
-    const dk = Math.min(1, Math.max(0, t + (r2 - 0.5) * 0.35 + (r2 > 0.985 ? 0.5 : 0)));   // pebbles
-    const k = (x + y * N) * 4;
-    for (let c = 0; c < 3; c++) {
-      const g = grassDark[c] + (grassLight[c] - grassDark[c]) * gk;
-      const dd = dirtDark[c] + (dirtLight[c] - dirtDark[c]) * dk;
-      px[k + c] = g + (dd - g) * d;
+  const ctx = cv.getContext('2d');
+  paint(ctx, (x, y, r, draw) => {   // repeat anything that crosses an edge, so the texture tiles
+    const shifts = p => p < r ? [0, N] : p > N - r ? [0, -N] : [0];
+    for (const ox of shifts(x)) for (const oy of shifts(y)) {
+      ctx.save(); ctx.translate(x + ox, y + oy); draw(ctx); ctx.restore();
     }
-    px[k + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
+  });
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(GROUND.repeat, GROUND.repeat);
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
-
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(GROUND.size, GROUND.size),
-  new THREE.MeshStandardMaterial({ map: makeGroundTexture(), roughness: 1, metalness: 0 }));
-floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-
-/* ---------- 3D grass blades that sway in the wind ---------- */
-const ROBOT_X = [-CONFIG.spacing, 0, CONFIG.spacing];
-{
-  // one tapered blade, 1 unit tall; normals point up so blades shade like the ground
-  const H = [0, 0.4, 0.75, 1], W = [0.035, 0.028, 0.016, 0];
-  const pos = [], col = [], nrm = [], idx = [];
-  H.forEach((h, i) => {
-    pos.push(-W[i], h, 0, W[i], h, 0);
-    const shade = 0.45 + 0.55 * h;                // dark at the root, lighter at the tip
-    col.push(shade, shade, shade, shade, shade, shade);
-    nrm.push(0, 1, 0, 0, 1, 0);
-  });
-  for (let i = 0; i < H.length - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  const blade = new THREE.BufferGeometry();
-  blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  blade.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  blade.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  blade.setIndex(idx);
-
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = wind;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <project_vertex>', `
-      vec4 mvPosition = vec4(transformed, 1.0);
-      #ifdef USE_INSTANCING
-        mvPosition = instanceMatrix * mvPosition;
-      #endif
-      float bend = position.y * position.y;
-      float gust = sin(uTime * 1.7 + mvPosition.x * 0.35 + mvPosition.z * 0.22) * 0.6
-                 + sin(uTime * 3.3 + mvPosition.x * 1.4 - mvPosition.z * 0.9) * 0.18;
-      mvPosition.x += gust * bend * 0.16;
-      mvPosition.z += gust * bend * 0.06;
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`);
-  };
-
-  const COUNT = matchMedia('(pointer: coarse)').matches ? 16000 : 42000;
-  const grass = new THREE.InstancedMesh(blade, mat, COUNT);
-  grass.receiveShadow = true;
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-  const c = new THREE.Color();
-  let n = 0, tries = 0;
-  while (n < COUNT && tries++ < COUNT * 4) {
-    const x = (Math.random() - 0.5) * 60, z = -24 + Math.random() * 42;
-    const d = dirtAt(x, z);
-    if (Math.random() < d * 1.15) continue;                                // bare dirt patches
-    const near = Math.min(...ROBOT_X.map(rx => Math.hypot(x - rx, z)));
-    if (near < 2.1 || (near < 2.8 && Math.random() < (2.8 - near) / 0.7)) continue;   // trampled dance spots
-    const h = 0.28 + Math.random() * 0.34;
-    e.set((Math.random() - 0.5) * 0.35, Math.random() * Math.PI, (Math.random() - 0.5) * 0.35);
-    m.compose(p.set(x, 0, z), q.setFromEuler(e), sc.set(1, h, 1));
-    grass.setMatrixAt(n, m);
-    // greener in the open, drier/yellower near dirt
-    c.setHSL(0.25 - d * 0.08 + (Math.random() - 0.5) * 0.04, 0.45 + Math.random() * 0.15, 0.24 + Math.random() * 0.14);
-    grass.setColorAt(n, c);
-    n++;
+const grey = (l, a = 1) => { const v = Math.round(255 * Math.min(1, Math.max(0, l))); return `rgba(${v},${v},${v},${a})`; };
+// matted blades lying every which way
+const thatchTex = detailTexture(1024, (ctx, wrap) => {
+  ctx.fillStyle = grey(0.16); ctx.fillRect(0, 0, 1024, 1024);
+  ctx.lineCap = 'round';
+  const n = 9000;
+  for (let i = 0; i < n; i++) {
+    const len = 26 + Math.random() * 64, a = Math.random() * Math.PI * 2, bend = (Math.random() - 0.5) * len * 0.7;
+    ctx.strokeStyle = grey(0.16 + 0.62 * (i / n) * (0.45 + 0.55 * Math.random()));   // lower layers are darker
+    ctx.lineWidth = 1.6 + Math.random() * 3;
+    wrap(Math.random() * 1024, Math.random() * 1024, len + 4, c => {
+      c.rotate(a); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(len / 2, bend, len, bend * 0.3); c.stroke();
+    });
   }
-  grass.count = n;
-  scene.add(grass);
-}
-
-// a worn dirt patch under each robot, where it has trampled the grass
-function makePatchTexture() {
-  const N = 256, cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N), px = img.data;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = x / N - 0.5, dy = y / N - 0.5, r = Math.hypot(dx, dy) * 2;
-    const wob = vnoise(Math.atan2(dy, dx) * 1.3 + 4, 0.5, 64, 9) * 0.25;   // ragged edge
-    const a = 1 - smooth(0.55 - wob, 0.98 - wob, r);
-    const t = hash(x, y, 7), k = (x + y * N) * 4;
-    const l = 0.75 + t * 0.35 + (t > 0.985 ? 0.3 : 0);
-    px[k] = 112 * l; px[k + 1] = 86 * l; px[k + 2] = 60 * l; px[k + 3] = a * 255;
+});
+// soil: mottled, with small stones lit from one side
+const soilTex = detailTexture(512, (ctx, wrap) => {
+  const img = ctx.createImageData(512, 512);
+  for (let y = 0, k = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    const l = 255 * (0.18 + 0.5 * fbm(x / 512, y / 512, 16, 5) + 0.16 * hash(x, y, 3));
+    img.data[k++] = l; img.data[k++] = l; img.data[k++] = l; img.data[k++] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.encoding = THREE.sRGBEncoding;
-  return tex;
-}
-const patchTex = makePatchTexture();
-ROBOT_X.forEach(x => {
-  const patch = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshStandardMaterial({
-    map: patchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
-  patch.rotation.x = -Math.PI / 2;
-  patch.rotation.z = Math.random() * Math.PI * 2;
-  patch.position.set(x, 0.005, 0);
-  patch.receiveShadow = true;
-  scene.add(patch);
+  for (let i = 0; i < 620; i++) {
+    const r = 1.2 + Math.random() ** 3 * 7, a = Math.random() * 3, l = 0.42 + Math.random() * 0.3, sq = 0.6 + Math.random() * 0.3;
+    wrap(Math.random() * 512, Math.random() * 512, r * 2, c => {
+      c.fillStyle = grey(0.08, 0.5); c.beginPath(); c.ellipse(-r * 0.22, r * 0.28, r * 1.08, r * sq * 1.08, a, 0, 7); c.fill();
+      c.fillStyle = grey(l); c.beginPath(); c.ellipse(0, 0, r, r * sq, a, 0, 7); c.fill();
+      c.fillStyle = grey(l + 0.16, 0.7); c.beginPath(); c.ellipse(r * 0.2, -r * 0.2, r * 0.55, r * sq * 0.5, a, 0, 7); c.fill();
+    });
+  }
 });
+
+// GLSL shared by the floor and every plant
+const FIELD_GLSL = `
+  uniform sampler2D uField;
+  vec4 fieldAt(vec2 xz) { return texture2D(uField, xz / ${GROUND.tile}.0); }
+  // a second, larger and rotated reading, so the repeat never shows
+  vec4 fieldWide(vec2 xz) { return texture2D(uField, (mat2(0.8, 0.6, -0.6, 0.8) * xz) / 83.0 + 0.37); }
+  // distance to the nearest robot's dancing spot, with a ragged edge
+  float spotDist(vec2 xz, vec4 f) {
+    float d = min(length(xz - vec2(${ROBOT_X[0].toFixed(2)}, 0.0)), min(length(xz), length(xz - vec2(${ROBOT_X[2].toFixed(2)}, 0.0))));
+    vec4 n = texture2D(uField, xz / 6.3 + 0.21);
+    return d + (n.g - 0.5) * 2.0 + (n.b - 0.5) * 1.6 + (f.a - 0.5) * 1.4;
+  }
+`;
+
+const floor = (() => {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uField: { value: fieldMap }, uThatch: { value: thatchTex }, uSoil: { value: soilTex } });
+    sh.vertexShader = 'varying vec3 vWorld;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWorld; uniform sampler2D uThatch; uniform sampler2D uSoil;' + FIELD_GLSL +
+      sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 xz = vWorld.xz;
+      float far = smoothstep(16.0, 60.0, length(vWorld - cameraPosition));
+      vec4 f = fieldAt(xz), fw = fieldWide(xz);
+      float thatch = texture2D(uThatch, xz / 4.6).r, soil = texture2D(uSoil, xz / 3.1).r;
+      soil = mix(soil, texture2D(uSoil, (mat2(0.6, 0.8, -0.8, 0.6) * xz) / 7.3).r, 0.4);
+      float worn = 1.0 - smoothstep(1.55, 2.6, spotDist(xz, f));
+      float dirt = max(f.r, worn);
+      dirt = smoothstep(0.3, 0.62, dirt + (0.42 - thatch) * 0.5 * (1.0 - abs(dirt * 2.0 - 1.0)));   // stray blades break up the edge
+      vec3 green = mix(vec3(0.10, 0.17, 0.055), vec3(0.40, 0.50, 0.19), thatch * 0.85 + (f.g - 0.5) * 0.35);
+      green = mix(green, mix(vec3(0.29, 0.41, 0.15), vec3(0.42, 0.52, 0.22), f.g * 0.5 + fw.g * 0.5), far);   // reads as standing grass from afar
+      vec3 brown = mix(vec3(0.20, 0.145, 0.095), vec3(0.60, 0.48, 0.35), soil * 0.95 + (f.g - 0.5) * 0.3);
+      vec3 ground = mix(green, brown, dirt * (1.0 - far * 0.45));
+      diffuseColor.rgb = pow(ground, vec3(2.2));`);
+  };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND.size, GROUND.size), mat);
+  mesh.rotation.x = -Math.PI / 2; mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+})();
+
+/* ---------- instanced plants ----------
+   The field is a grid of square chunks. All chunks share one buffer of plant positions, and the
+   vertex shader does the rest from the world position: skips dirt and the dancing spots, picks
+   size, lean and colour, and bends in the wind. Plants thin out (and grass blades widen) smoothly
+   with distance; chunks behind the camera are never drawn. */
+const tread = {   // robot positions, and their feet (x, z, how firmly planted), for flattening the plants
+  bots: { value: ROBOT_X.map(x => new THREE.Vector2(x, 0)) },
+  feet: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
+};
+const PLANT_GLSL = FIELD_GLSL + `
+  uniform vec2 uBots[3]; uniform vec3 uFeet[12];
+  // which way, and how much, a plant is pushed over by nearby feet
+  vec3 treadAt(vec2 xz) {
+    vec3 push = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+      if (distance(xz, uBots[i]) > 2.6) continue;
+      for (int j = 0; j < 4; j++) {
+        vec3 foot = uFeet[i * 4 + j];
+        vec2 away = xz - foot.xy;
+        float d = length(away), k = foot.z * (1.0 - smoothstep(0.1, 0.48, d));
+        push += vec3(away / max(d, 0.02) * k, k);
+      }
+    }
+    return vec3(push.xy, min(push.z, 1.0));
+  }
+  attribute vec4 aSeed;            // xz inside the chunk, a random number, rank (0..1: low ranks are kept longest)
+  uniform float uTime; uniform float uDensity;
+  varying vec3 vTint;
+  vec4 rand4(vec2 p, float s) { vec4 q = fract(vec4(p.xyx, s) * vec4(0.1031, 0.1030, 0.0973, 0.1099) + s * 7.31);
+    q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+  // slow gusts rolling across the field plus a quick flutter
+  vec2 windAt(vec2 xz, float r) {
+    float gust = texture2D(uField, xz * 0.013 - uTime * vec2(0.032, 0.011)).g * 2.0 - 0.75;
+    float flutter = sin(uTime * (2.6 + r * 1.8) + xz.x * 1.1 + xz.y * 0.7 + r * 6.28);
+    return vec2(0.93, 0.36) * (gust * 0.55 + flutter * 0.07 * (0.6 + gust));
+  }
+`;
+// how much of the full density is kept at a distance (the same curve in JS and GLSL)
+const thin = (dist, l) => Math.min(1, Math.max(0, (l.near / Math.max(dist, 0.01)) ** l.fall * (1 - smooth(l.max * 0.75, l.max, dist))));
+const thinGLSL = l => `(min(1.0, pow(${l.near.toFixed(1)} / dist, ${l.fall.toFixed(2)})) * (1.0 - smoothstep(${(l.max * 0.75).toFixed(1)}, ${l.max.toFixed(1)}, dist)))`;
+
+function plantMaterial(layer, body) {
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.customProgramCacheKey = () => layer.name;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uField: { value: fieldMap }, uTime: wind, uDensity: quality.density, uBots: tread.bots, uFeet: tread.feet });
+    sh.vertexShader = PLANT_GLSL + (layer.attributes || '') + sh.vertexShader
+      .replace('#include <defaultnormal_vertex>', `
+        vec3 root = (modelMatrix * vec4(aSeed.x, 0.0, aSeed.y, 1.0)).xyz;
+        vec4 f = fieldAt(root.xz), fw = fieldWide(root.xz), r = rand4(root.xz, aSeed.z);
+        float dist = distance(root, cameraPosition), spot = spotDist(root.xz, f);
+        float keep = ${thinGLSL(layer)} * uDensity;
+        float grow = clamp((keep - aSeed.w) / (keep * 0.2 + 0.001), 0.0, 1.0);   // shrinks away instead of popping
+        vec3 world = root, nrm = vec3(0.0, 1.0, 0.0);
+        float lit = 1.0, through = 0.0;     // through: how much light passes from behind
+        ${body}
+        vec3 transformedNormal = normalize(mat3(viewMatrix) * nrm);`)
+      .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(world, 1.0);\n gl_Position = projectionMatrix * mvPosition;')
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(world, 1.0);')
+      .replace('#include <lights_lambert_vertex>', `#include <lights_lambert_vertex>
+        #if NUM_DIR_LIGHTS > 0
+          vec3 key = PI * directionalLights[0].color;
+          float glow = through * (0.25 + 0.9 * pow(max(dot(normalize(mvPosition.xyz), directionalLights[0].direction), 0.0), 2.0));
+          vLightFront = mix(vLightFront, max(vLightFront, vLightBack), 0.5) + key * glow;
+          vLightBack = mix(vLightBack, max(vLightFront, vLightBack), 0.5) + key * glow;
+        #endif
+        vLightFront *= lit; vLightBack *= lit; vIndirectFront *= lit; vIndirectBack *= lit;`);
+    sh.fragmentShader = 'varying vec3 vTint;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= vTint;');
+  };
+  return mat;
+}
+
+const plantLayers = [];
+function addPlants(layer, geometries, body) {
+  const count = Math.round(layer.perUnit * layer.chunk * layer.chunk);
+  const seed = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {   // an evenly spreading sequence, so any first N plants cover the chunk evenly
+    seed[i * 4] = ((0.5 + i * 0.7548776662) % 1 - 0.5 + (Math.random() - 0.5) * 0.08) * layer.chunk;
+    seed[i * 4 + 1] = ((0.5 + i * 0.5698402910) % 1 - 0.5 + (Math.random() - 0.5) * 0.08) * layer.chunk;
+    seed[i * 4 + 2] = Math.random();
+    seed[i * 4 + 3] = i / count;
+  }
+  const seeds = new THREE.InstancedBufferAttribute(seed, 4);
+  const mat = plantMaterial(layer, body);
+  const n = Math.ceil(layer.max / layer.chunk), chunks = [];
+  for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) {
+    const x = (i + 0.5) * layer.chunk, z = (j + 0.5) * layer.chunk;
+    const lods = geometries.map(g => {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.setIndex(g.index);
+      for (const name in g.attributes) geo.setAttribute(name, g.attributes[name]);
+      geo.setAttribute('aSeed', seeds);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), layer.chunk * 0.75 + 1);
+      return geo;
+    });
+    const mesh = new THREE.Mesh(lods[0], mat);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = Math.floor(hash(i, j, 5) * 4) * Math.PI / 2;   // neighbours never line up
+    mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    chunks.push({ mesh, lods, x, z });
+  }
+  plantLayers.push({ ...layer, count, chunks });
+}
+// choose how many plants, and which level of detail, each chunk needs from here
+const lastView = new THREE.Vector4();
+function updatePlants() {
+  const c = camera.position, q = quality.density.value;
+  if (lastView.x === c.x && lastView.y === c.y && lastView.z === c.z && lastView.w === q) return;
+  lastView.set(c.x, c.y, c.z, q);
+  for (const l of plantLayers) for (const k of l.chunks) {
+    const half = l.chunk / 2;
+    const near = Math.hypot(Math.max(Math.abs(c.x - k.x) - half, 0), c.y, Math.max(Math.abs(c.z - k.z) - half, 0));
+    const n = Math.ceil(l.count * thin(near, l) * q);
+    k.mesh.visible = n > 0;
+    if (!n) continue;
+    let lod = 0;
+    while (lod < k.lods.length - 1 && near > l.lod[lod]) lod++;
+    k.mesh.geometry = k.lods[lod];
+    k.lods[lod].instanceCount = n;
+  }
+}
+
+/* grass blades: x is the side (-1..1), y the way up (0..1) */
+function bladeGeometry(segments) {
+  const pos = [], idx = [];
+  for (let i = 0; i < segments; i++) { const t = i / segments; pos.push(-1, t, 0, 1, t, 0); }
+  pos.push(0, 1, 0);
+  for (let i = 0; i < segments - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const a = (segments - 1) * 2; idx.push(a, a + 1, a + 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+addPlants({ name: 'grass', chunk: 8, perUnit: 250, near: 15, fall: 1.75, max: 90, lod: [16.5, 25] },
+  [5, 3, 1].map(bladeGeometry), `
+  float t = position.y;
+  float bare = smoothstep(0.25, 0.7, f.r + (r.x - 0.5) * 0.35);
+  float edge = smoothstep(1.9, 3.5, spot + (r.y - 0.5) * 0.9);         // short, then full height, away from the robots
+  float h = (0.24 + 0.34 * r.z * r.z + 0.30 * smoothstep(0.4, 0.62, fw.b)) * (0.72 + 0.55 * f.g);
+  h *= mix(0.25, 1.0, edge) * (1.0 - 0.8 * bare) * grow * step(0.04, edge) * step(bare, 0.93);
+  float yaw = r.w * 6.2832, lean = 0.12 + 0.5 * r.x * r.x;
+  vec2 fwd = vec2(cos(yaw), sin(yaw)), side = vec2(-fwd.y, fwd.x);
+  vec3 trod = treadAt(root.xz);
+  h *= 1.0 - 0.55 * trod.z;
+  vec2 bend = fwd * lean + windAt(root.xz, r.y) * (0.55 + 0.45 * r.z) + trod.xy * 1.2;
+  float b = length(bend);
+  // thin up close; wider where blades are sparser, never thinner than about a pixel
+  float wide = (0.016 + 0.010 * r.y) / sqrt(max(keep, 0.05));
+  wide = max(wide, dist * 0.0007) * (1.0 - 0.82 * t * t) * (0.7 + 0.3 * smoothstep(0.0, 0.25, t)) * step(0.001, h);
+  world.xz += side * position.x * wide + bend * h * t * t;
+  world.y += h * t * (1.0 - 0.28 * b * b * t);
+  vec3 along = normalize(vec3(bend.x * 2.0 * t, 1.0, bend.y * 2.0 * t));
+  nrm = normalize(cross(vec3(side.x, 0.0, side.y), along));
+  nrm *= nrm.y < 0.0 ? -1.0 : 1.0;
+  nrm = normalize(nrm * 0.55 + vec3(0.0, 0.8, 0.0) + vec3(side.x, 0.0, side.y) * position.x * 0.3);
+  float dry = clamp(f.r * 0.8 + smoothstep(0.52, 0.72, fw.g) * 0.45 + (r.w > 0.93 ? 0.6 : 0.0), 0.0, 1.0);
+  vec3 low = mix(vec3(0.016, 0.040, 0.008), vec3(0.055, 0.052, 0.018), dry);
+  vec3 tip = mix(mix(vec3(0.085, 0.185, 0.028), vec3(0.190, 0.290, 0.055), r.z * 0.6 + f.g * 0.4), vec3(0.36, 0.33, 0.13), dry);
+  vTint = mix(low, tip, pow(t, 0.8)) * (0.8 + 0.4 * fw.a);
+  lit = mix(0.45, 1.0, smoothstep(0.0, 0.6, t));                        // darker down among the stems
+  vTint = mix(vTint, tip * 0.8, (1.0 - edge) * 0.6); lit = mix(lit, 0.9, (1.0 - edge) * 0.7);   // short worn blades let light in
+  lit = mix(lit, 0.9, smoothstep(25.0, 70.0, dist) * 0.6);
+  through = 0.38 * t;`);
+
+/* ---------- foliage: small meshes built from a few leaf shapes ----------
+   Each vertex carries a colour; `aBend` is how freely it moves in the wind. */
+function plantBuilder() {
+  const pos = [], nrm = [], col = [], bend = [], idx = [];
+  const v = (p, n, c, b) => { pos.push(p.x, p.y, p.z); nrm.push(n.x, n.y, n.z); col.push(...c); bend.push(b); return pos.length / 3 - 1; };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+  const api = {
+    // a leaf or stem: a ribbon following `path(t)`, `width(t)` wide, creased along the middle
+    ribbon(path, width, segs, c0, c1, across, fold = 0) {
+      let prev = null;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs, p = path(t), e = 0.02;
+        const tan = path(Math.min(1, t + e)).sub(path(Math.max(0, t - e))).normalize();
+        const s = across.clone().addScaledVector(tan, -across.dot(tan)).normalize(), w = width(t);
+        const n = s.clone().cross(tan).normalize(); if (n.y < 0) n.negate();
+        const soft = n.clone().multiplyScalar(0.7).addScaledVector(UP, 0.4).normalize();
+        const c = c0.map((a, k) => a + (c1[k] - a) * t);
+        const row = [v(p.clone().addScaledVector(s, -w).addScaledVector(n, w * fold), soft.clone().addScaledVector(s, -0.3).normalize(), c, p.y),
+                     v(p.clone().addScaledVector(s, w).addScaledVector(n, w * fold), soft.clone().addScaledVector(s, 0.3).normalize(), c, p.y)];
+        if (fold) row.splice(1, 0, v(p, soft, c.map(a => a * 0.8), p.y));
+        if (prev) for (let k = 0; k < row.length - 1; k++) idx.push(prev[k], prev[k + 1], row[k], prev[k + 1], row[k + 1], row[k]);
+        prev = row;
+      }
+    },
+    stem(from, to, w, c, segs = 3) {
+      const mid = from.clone().lerp(to, 0.55); mid.x = from.x + (to.x - from.x) * 0.25; mid.z = from.z + (to.z - from.z) * 0.25;
+      const path = t => from.clone().multiplyScalar((1 - t) ** 2).addScaledVector(mid, 2 * t * (1 - t)).addScaledVector(to, t * t);
+      const a = rnd(0, Math.PI);
+      api.ribbon(path, () => w, segs, c.map(k => k * 0.5), c, V(Math.cos(a), 0, Math.sin(a)));
+      return path;
+    },
+    flower(at, tilt, R, petals, petalWidth, c, heart, cup) {
+      const q = new THREE.Quaternion().setFromUnitVectors(UP, tilt.clone().normalize());
+      const place = p => p.applyQuaternion(q).add(at), n = UP.clone().applyQuaternion(q), spin = rnd(0, 6);
+      for (let i = 0; i < petals; i++) {
+        const a = spin + i / petals * Math.PI * 2, d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, 0, d.x);
+        const P = (r, w, y) => place(d.clone().multiplyScalar(R * r).addScaledVector(s, R * w).add(V(0, y * R, 0)));
+        const c0 = c.map(k => k * 0.72), y = at.y;
+        const k = [v(P(0.12, 0, 0), n, c0, y), v(P(0.62, -petalWidth, cup * 0.6), n, c, y), v(P(0.62, petalWidth, cup * 0.6), n, c, y),
+                   v(P(1, -petalWidth * 0.5, cup), n, c, y), v(P(1, petalWidth * 0.5, cup), n, c, y)];
+        idx.push(k[0], k[1], k[2], k[1], k[3], k[2], k[2], k[3], k[4]);
+      }
+      const mid = v(place(V(0, R * 0.2, 0)), n, heart, at.y), rim = [];
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; rim.push(v(place(V(Math.cos(a) * R * 0.27, R * 0.05, Math.sin(a) * R * 0.27)), n, heart.map(k => k * 0.65), at.y)); }
+      for (let i = 0; i < 6; i++) idx.push(mid, rim[(i + 1) % 6], rim[i]);
+    },
+    done() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+      g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('aBend', new THREE.Float32BufferAttribute(bend, 1));
+      g.setIndex(idx);
+      return g;
+    },
+    V,
+  };
+  return api;
+}
+const LEAF = [0.045, 0.125, 0.022], LEAF_TIP = [0.12, 0.25, 0.045];
+// seeded, so the full and the simplified version of a plant come out the same shape
+let rndState = 1;
+const reseed = n => { rndState = n * 7919 + 13; };
+const rnd = (a, b) => { rndState = Math.imul(rndState ^ (rndState >>> 15), 2246822519) + 0x6D2B79F5 | 0;
+  return a + ((rndState ^ (rndState >>> 13)) >>> 0) / 4294967296 * (b - a); };
+
+// each builder takes `full`: 1 for the close-up version, 0 for a cheaper one used further away
+const wildflower = ({ heads, height, radius, petals, width, color, heart, cup }) => (full) => {
+  const b = plantBuilder(), V = b.V;
+  if (!full) { width *= petals / 5; petals = 5; }
+  for (let i = 0; i < heads; i++) {
+    reseed(i + heads * 10);
+    const a = i / heads * 6.28 + rnd(0, 1), h = height * rnd(0.7, 1), out = rnd(0.05, 0.16);
+    const top = V(Math.cos(a) * out, h, Math.sin(a) * out);
+    b.stem(V(Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02), top, full ? 0.007 : 0.011, LEAF_TIP, full ? 3 : 1);
+    b.flower(top, V(Math.cos(a) * rnd(0.1, 0.5), 1, Math.sin(a) * rnd(0.1, 0.5) + 0.15), radius * rnd(0.85, 1.1), petals, width, color, heart, cup);
+  }
+  for (let i = 0; i < 5 * full; i++) {   // a few leaves at the foot
+    const a = i / 5 * 6.28 + rnd(0, 0.8), L = height * rnd(0.3, 0.5), d = V(Math.cos(a), 0, Math.sin(a));
+    b.ribbon(t => d.clone().multiplyScalar(L * t * 0.7).add(V(0, L * (t * 1.1 - 0.5 * t * t), 0)), t => 0.022 * Math.sin(Math.PI * (0.12 + 0.88 * t)), 3, LEAF, LEAF_TIP, V(-d.z, 0, d.x));
+  }
+  return b.done();
+};
+function broadleaf(full) {   // a low rosette of folded leaves, like plantain
+  const b = plantBuilder(), V = b.V, n = 9;
+  reseed(3);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + rnd(-0.2, 0.2), k = 1 - i / n * 0.5, L = 0.34 * k * rnd(0.85, 1.1), rise = 0.5 + 0.8 * i / n, d = V(Math.cos(a), 0, Math.sin(a));
+    b.ribbon(t => d.clone().multiplyScalar(L * t).add(V(0, L * (rise * t * 1.4 - rise * 0.95 * t * t), 0)),
+      t => 0.066 * k * Math.sin(Math.PI * Math.pow(0.03 + 0.97 * t, 0.8)), full ? 4 : 2, LEAF, LEAF_TIP, V(-d.z, 0, d.x), full * 0.35);
+  }
+  return b.done();
+}
+function clover(full) {   // a patch of three-leaved stems
+  const b = plantBuilder(), V = b.V;
+  reseed(5);
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.4, r = 0.055 * Math.sqrt(i + 0.3) * 1.5, h = rnd(0.13, 0.24), top = V(Math.cos(a) * r, h, Math.sin(a) * r), s = rnd(0, 2);
+    if (full) b.stem(V(top.x * 0.5, 0, top.z * 0.5), top, 0.005, LEAF, 1); else rnd(0, 1);
+    for (let k = 0; k < 3; k++) {
+      const c = s + k * 2.094, d = V(Math.cos(c), 0, Math.sin(c));
+      b.ribbon(t => top.clone().addScaledVector(d, 0.072 * t).add(V(0, 0.018 * t, 0)), t => 0.036 * Math.sin(Math.PI * (0.05 + 0.8 * t)), 1 + full, [0.05, 0.15, 0.03], [0.10, 0.25, 0.06], V(-d.z, 0, d.x));
+    }
+  }
+  return b.done();
+}
+function seedGrass(full) {   // tall stalks with feathery seed heads
+  const b = plantBuilder(), V = b.V, straw = [0.40, 0.34, 0.15];
+  reseed(7);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.3 + rnd(0, 0.6), h = rnd(0.75, 1.08), out = rnd(0.1, 0.26), top = V(Math.cos(a) * out, h, Math.sin(a) * out);
+    const path = b.stem(V(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03), top, full ? 0.0065 : 0.01, [0.22, 0.25, 0.08], full ? 4 : 2);
+    for (let k = 0; k < 9; k += full ? 1 : 3) {
+      const p = path(0.74 + 0.26 * k / 9), c = k * 2.4, d = V(Math.cos(c), 1.5, Math.sin(c)).normalize(), L = 0.075 * (1.1 - k / 12);
+      b.ribbon(t => p.clone().addScaledVector(d, L * t), t => (full ? 0.012 : 0.022) * Math.sin(Math.PI * (0.1 + 0.85 * t)), 1, straw, straw.map(q => q * 1.35), V(-Math.sin(c), 0, Math.cos(c)));
+    }
+  }
+  return b.done();
+}
+function fern(full) {   // arching fronds with leaflets down both sides
+  const b = plantBuilder(), V = b.V, fronds = 9, pairs = full ? 9 : 5;
+  reseed(9);
+  for (let i = 0; i < fronds; i++) {
+    const a = i / fronds * 6.28 + rnd(-0.25, 0.25), L = rnd(0.62, 0.85), d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, 0, d.x);
+    const path = t => d.clone().multiplyScalar(L * (0.12 * t + 0.78 * t * t)).add(V(0, L * (1.25 * t - 0.85 * t * t), 0));
+    b.ribbon(path, t => 0.008 * (1.1 - t), full ? 4 : 2, LEAF, LEAF_TIP, s);
+    for (let k = 1; k <= pairs; k++) for (const side of [-1, 1]) {
+      const t0 = k / (pairs + 0.6), p = path(t0), w = 0.2 * Math.sin(Math.PI * Math.pow(t0, 0.75)) + 0.02;
+      const dir = s.clone().multiplyScalar(side).addScaledVector(d, 0.45).add(V(0, -0.12, 0)).normalize();
+      b.ribbon(t => p.clone().addScaledVector(dir, w * t), t => (full ? 0.027 : 0.045) * (1 - t * 0.75), 1, LEAF, LEAF_TIP, d);
+    }
+  }
+  return b.done();
+}
+
+const PLANT_BODY = (where, size, tint = '') => `
+  float room = step(f.r, 0.3) * smoothstep(2.7, 3.3, spot);
+  float size = (${size}) * grow * room * step(1.0 - (${where}), r.x);
+  float yaw = r.y * 6.2832, cy = cos(yaw), sy = sin(yaw);
+  mat3 turn = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
+  world += turn * position * size;
+  float sway = aBend * aBend * size;
+  vec3 trod = treadAt(root.xz);
+  world.xz += windAt(root.xz, r.y) * sway * 0.7 + trod.xy * aBend * size * 0.7;
+  world.y *= 1.0 - 0.5 * trod.z;
+  nrm = normalize(turn * normal);
+  vTint = aColor;
+  lit = 0.5 + 0.5 * smoothstep(0.0, 0.25, aBend * size);
+  through = 0.28;
+  ${tint}`;
+const foliage = (name, perUnit, geometry, where, size, tint, max = 46) => addPlants({ name, chunk: 10, perUnit, near: 17, fall: 1.35, max, lod: [23],
+  attributes: 'attribute vec3 aColor; attribute float aBend;\n' }, [geometry(1), geometry(0)], PLANT_BODY(where, size, tint));
+// `where` is the chance (0..1) that a plant grows at a spot; the field map's B/A channels make colonies
+foliage('clover', 3.2, clover, '0.9 * smoothstep(0.5, 0.62, f.b)', '1.15 + 0.7 * r.z', 'vTint *= 0.85 + 0.4 * r.w;');
+foliage('broadleaf', 1.3, broadleaf, '0.12 + 0.6 * smoothstep(0.5, 0.65, fw.a)', '1.0 + 0.7 * r.z', 'vTint *= 0.8 + 0.5 * r.w;');
+foliage('seedgrass', 1.3, seedGrass, '0.05 + 0.75 * smoothstep(0.5, 0.64, fw.b)', '0.85 + 0.45 * r.z', 'vTint *= 0.85 + 0.3 * r.w;');
+foliage('fern', 0.35, fern, 'smoothstep(5.0, 7.0, spot) * (0.08 + 0.8 * smoothstep(0.52, 0.64, fw.r + f.a * 0.6))', '1.1 + 0.8 * r.z', 'vTint *= 0.75 + 0.45 * r.w;', 60);
+foliage('daisy', 1.7, wildflower({ heads: 4, height: 0.62, radius: 0.082, petals: 11, width: 0.15, color: [0.92, 0.92, 0.88], heart: [0.95, 0.55, 0.03], cup: 0.05 }),
+  '0.03 + 0.7 * smoothstep(0.53, 0.66, f.a)', '0.9 + 0.5 * r.z');
+foliage('buttercup', 1.4, wildflower({ heads: 5, height: 0.56, radius: 0.055, petals: 5, width: 0.36, color: [0.95, 0.62, 0.02], heart: [0.8, 0.42, 0.02], cup: 0.4 }),
+  '0.03 + 0.7 * smoothstep(0.52, 0.64, fw.g)', '0.95 + 0.5 * r.z');
+foliage('cornflower', 1.2, wildflower({ heads: 3, height: 0.7, radius: 0.07, petals: 9, width: 0.17, color: [0.20, 0.16, 0.80], heart: [0.12, 0.04, 0.35], cup: 0.3 }),
+  '0.02 + 0.7 * smoothstep(0.54, 0.66, 1.05 - f.b)', '0.9 + 0.45 * r.z', 'vTint = mix(vTint, vTint.brg, r.w * 0.35 * step(vTint.g, vTint.b));');
+
+/* ---------- trees and shrubs: leaf cards around a branching blob, instanced ---------- */
+{
+  const leafTex = (() => {
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const ctx = cv.getContext('2d');
+    for (let i = 0; i < 340; i++) {   // a spray of leaves, denser in the middle
+      const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 108, l = 0.5 + 0.5 * i / 340 * Math.random() + 0.12;
+      ctx.save(); ctx.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); ctx.rotate(a + (Math.random() - 0.5) * 2);
+      ctx.fillStyle = grey(l); ctx.beginPath(); ctx.ellipse(0, 0, 10, 4.6, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 10, 10);   // solid corner used by the trunk
+    // bleed grey into the empty pixels so distant leaves don't pick up dark edges
+    const img = ctx.getImageData(0, 0, N, N), d = img.data;
+    for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 128) d[k] = d[k + 1] = d[k + 2] = 170;
+    const tex = new THREE.DataTexture(new Uint8Array(d.buffer), N, N, THREE.RGBAFormat);
+    tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  })();
+  reseed(21);
+  // 1 unit tall; shrubs are the same without a trunk
+  const makeTree = (cards, trunk) => {
+    const pos = [], nrm = [], uv = [], col = [], idx = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const blobs = trunk ? [[0, 0.66, 0, 0.29]] : [[0, 0.36, 0, 0.42]];
+    for (let i = 0; i < (trunk ? 8 : 6); i++) {
+      const a = i * 2.4 + rnd(-0.3, 0.3), r = trunk ? rnd(0.12, 0.27) : rnd(0.3, 0.5);
+      blobs.push([Math.cos(a) * r, trunk ? rnd(0.26, 0.78) : rnd(0.2, 0.42), Math.sin(a) * r, trunk ? rnd(0.14, 0.22) : rnd(0.24, 0.34)]);
+    }
+    const mid = V(0, trunk ? 0.6 : 0.2, 0);
+    for (let i = 0; i < cards; i++) {
+      const b = blobs[i % blobs.length], n = V(rnd(-1, 1), rnd(-0.75, 1), rnd(-1, 1)).normalize();
+      const p = n.clone().multiplyScalar(b[3] * rnd(0.6, 1)).add(V(b[0], b[1], b[2]));
+      if (p.y < 0.03) p.y = 0.03;
+      const s = (trunk ? 0.105 : 0.2) * rnd(0.8, 1.3);
+      const x = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).cross(n).normalize(), y = x.clone().cross(V(rnd(-1, 1), rnd(-0.4, 0.4), rnd(-1, 1))).normalize();
+      const out = p.clone().sub(mid).normalize().multiplyScalar(0.5).add(n.multiplyScalar(0.7)).normalize();
+      const shade = (0.45 + 0.55 * smooth(-0.1, 0.35, p.distanceTo(mid) - 0.12)) * (0.6 + 0.4 * smooth(trunk ? 0.35 : 0, 0.9, p.y)), k = pos.length / 3;
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, c]) => {
+        const q = p.clone().addScaledVector(x, a * s).addScaledVector(y, c * s);
+        pos.push(q.x, q.y, q.z); nrm.push(out.x, out.y, out.z); uv.push(a * 0.47 + 0.5, c * 0.47 + 0.5);
+        col.push(0.105 * shade, 0.205 * shade, 0.042 * shade);
+      });
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    const limb = (a, b, r0, r1) => {
+      const k = pos.length / 3, S = 6;
+      for (const [p, r] of [[a, r0], [b, r1]]) for (let i = 0; i < S; i++) {
+        const c = Math.cos(i / S * 6.283), s = Math.sin(i / S * 6.283);
+        pos.push(p.x + c * r, p.y, p.z + s * r); nrm.push(c, 0.2, s); uv.push(0.015, 0.015); col.push(0.085, 0.06, 0.04);
+      }
+      for (let i = 0; i < S; i++) { const j = (i + 1) % S; idx.push(k + i, k + S + i, k + j, k + j, k + S + i, k + S + j); }
+    };
+    if (trunk) {
+      limb(V(0, 0, 0), V(0.01, 0.42, 0), 0.032, 0.02);
+      blobs.slice(1).forEach(b => limb(V(0.005, rnd(0.26, 0.4), 0), V(b[0] * 0.8, b[1], b[2] * 0.8), 0.014, 0.005));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    return g;
+  };
+  const mat = new THREE.MeshLambertMaterial({ map: leafTex, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = wind;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float phase = instanceMatrix[3][0] * 0.7 + instanceMatrix[3][2] * 0.4;
+      transformed.x += (sin(uTime * 0.9 + phase) * 0.012 + sin(uTime * 2.7 + phase + position.y * 9.0) * 0.003) * position.y;`);
+    // leaves are lit from both sides
+    sh.vertexShader = sh.vertexShader.replace('#include <lights_lambert_vertex>', '#include <lights_lambert_vertex>\n vLightBack = vLightFront; vIndirectBack = vIndirectFront;');
+  };
+  const scatter = (geometries, count, rMin, rMax, size, squash, everywhere) => {
+    const lists = geometries.map(() => []);
+    for (let tries = 0, n = 0; n < count && tries < count * 40; tries++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(rnd(rMin * rMin, rMax * rMax));
+      // groves: only where slow noise around the ring is high
+      if (!everywhere && vnoise(a / 6.2832 * 14, r / 40, 14, 23) + rnd(-0.18, 0.18) < 0.5) continue;
+      lists[n++ % geometries.length].push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    lists.forEach((list, g) => {
+      const mesh = new THREE.InstancedMesh(geometries[g], mat, list.length);
+      list.forEach(([x, z], i) => {
+        const h = rnd(...size), w = h * rnd(...squash);
+        m.compose(new THREE.Vector3(x, -0.02 * h, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd(0, 6.28)), new THREE.Vector3(w, h, w));
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, c.setRGB(rnd(0.75, 1.35), rnd(0.8, 1.15), rnd(0.7, 1.1)));
+      });
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    });
+  };
+  scatter([makeTree(260, true), makeTree(260, true), makeTree(260, true)], COARSE ? 90 : 170, 68, 118, [8, 14], [0.8, 1.15]);
+  const shrubs = [makeTree(120, false), makeTree(120, false)];
+  scatter(shrubs, COARSE ? 40 : 80, 28, 70, [1.1, 2.6], [0.8, 1.3]);
+  scatter(shrubs, COARSE ? 160 : 320, 74, 120, [2.4, 5], [1.3, 2.2], true);   // undergrowth that closes off the horizon
+}
 
 /* ---------- Spot kinematics (from spot.urdf, metres, ROS frame: x fwd, y left, z up) ---------- */
 const URDF = {
@@ -959,6 +1618,84 @@ const mixLeg = (a, b, t) => ({ hx: lerp(a.hx, b.hx, t), hy: lerp(a.hy, b.hy, t),
 // hx is "+ = outward"; the URDF hip_x axis is +x for both sides, so mirror it on the right
 const armJoint = (pose, side) => ({ ...pose, hx: side === 'R' ? -pose.hx : pose.hx });
 
+/* ---------- battery ----------
+   The published body model has an empty battery bay, so the pack is built here to fit it: a yellow
+   lid that carries on the curve of the belly, and at the front a black carry handle, latches and
+   charge lights. Metres, in the body frame (z up, so the visible side faces -z). The opening was
+   measured from the mesh: x -0.150..0.152, y +-0.085, 18 mm corners, with a tongue over the rear end. */
+function makeBattery(yellow, dark) {
+  const X0 = -0.1474, X1 = 0.1496, Y = 0.0824, R = 0.016, EDGE = 0.0035;
+  const RECESS = { x: 0.092, y: 0.05, z: -0.066 }, TONGUE = { x: -0.112, y: 0.054, z: -0.062 };
+  const halfWidth = x => { const d = Math.min(x - X0, X1 - x); return d >= R ? Y : Y - R + Math.sqrt(Math.max(0, R * R - (R - d) ** 2)); };
+  const sunk = (x, y) => x > RECESS.x && Math.abs(y) < RECESS.y;
+  function height(x, y) {
+    if (sunk(x, y)) return RECESS.z;
+    if (x < TONGUE.x && Math.abs(y) < TONGUE.y) return TONGUE.z;   // slides in under the tongue
+    const crown = -0.082 - 0.006 * (x + 0.114) / 0.264;             // follows the belly along its length
+    const side = Math.max(0, (Math.abs(y) - 0.054) / (Y - 0.054));
+    const d = Math.min(halfWidth(x) - Math.abs(y), x - X0, X1 - x) / EDGE;   // rounded rim
+    return lerp(crown, -0.067, side * side) + (d < 1 ? EDGE * (1 - Math.sqrt(Math.max(0, 1 - (1 - d) ** 2))) : 0);
+  }
+  // grid lines, doubled up on either side of each step so the walls stay crisp
+  const step = v => [v - 0.0003, v + 0.0003];
+  const xs = [0, 0.0006, 0.002, 0.0035, 0.007, 0.012, 0.017].flatMap(d => [X0 + d, X1 - d])
+    .concat(step(TONGUE.x), step(RECESS.x), [-0.08, -0.04, 0, 0.04, 0.075]).sort((a, b) => a - b);
+  const half = [0.02, 0.04, ...step(RECESS.y), ...step(TONGUE.y), 0.059, 0.064, 0.069, 0.074, 0.078, 0.08, 0.0812, 0.0819, Y];
+  const ys = half.map(v => -v).reverse().concat(0, half);
+  const lid = [], floorTris = [];
+  const at = (i, j) => { const x = xs[i], w = halfWidth(x), y = Math.max(-w, Math.min(w, ys[j])); return new THREE.Vector3(x, y, height(x, y)); };
+  const quad = (out, a, b, c, d) => out.push([a, b, c], [a, c, d]);
+  const drop = p => p.clone().setZ(-0.03);   // side walls, down into the bay
+  for (let i = 0; i < xs.length - 1; i++) {
+    for (let j = 0; j < ys.length - 1; j++) {
+      const p = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+      quad(p.every(q => sunk(q.x, q.y)) ? floorTris : lid, ...p);
+    }
+    const a = at(i, 0), b = at(i + 1, 0), c = at(i, ys.length - 1), d = at(i + 1, ys.length - 1);
+    quad(lid, a, b, drop(b), drop(a)); quad(lid, d, c, drop(c), drop(d));
+  }
+  for (let j = 0; j < ys.length - 1; j++) {
+    const a = at(0, j), b = at(0, j + 1), c = at(xs.length - 1, j), d = at(xs.length - 1, j + 1);
+    quad(lid, b, a, drop(a), drop(b)); quad(lid, c, d, drop(d), drop(c));
+  }
+  // smooth shading over gentle curves, hard edges at corners sharper than about 40 degrees
+  function toGeometry(tris) {
+    const key = p => `${Math.round(p.x * 1e5)},${Math.round(p.y * 1e5)},${Math.round(p.z * 1e5)}`;
+    const faces = tris.map(t => ({ t, n: t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])) })).filter(f => f.n.length() > 1e-10);
+    const around = {};
+    faces.forEach(f => { f.u = f.n.clone().normalize(); f.t.forEach(p => (around[key(p)] = around[key(p)] || []).push(f)); });
+    const pos = [], nrm = [];
+    faces.forEach(f => f.t.forEach(p => {
+      const n = new THREE.Vector3();
+      around[key(p)].forEach(g => { if (g.u.dot(f.u) > 0.77) n.add(g.n); });
+      n.normalize(); pos.push(p.x, p.y, p.z); nrm.push(n.x, n.y, n.z);
+    }));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    return g;
+  }
+  const pack = new THREE.Group();
+  const add = (geo, mat, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+    pack.add(m);
+    return m;
+  };
+  add(toGeometry(lid), yellow);
+  add(toGeometry(floorTris), dark);
+  // carry handle, folded flat into the recess
+  const grip = [[0.147, -0.043], [0.118, -0.042], [0.105, -0.038], [0.101, -0.028], [0.101, 0.028], [0.105, 0.038], [0.118, 0.042], [0.147, 0.043]];
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(grip.map(([x, y]) => new THREE.Vector3(x, y, -0.0805)), false, 'centripetal'), 40, 0.0052, 8), dark);
+  for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.013, 0.02), dark, 0.158, side * 0.055, -0.069);   // latches
+  // charge panel: a button and a row of five lights
+  add(new THREE.BoxGeometry(0.032, 0.056, 0.012), dark, 0.132, 0, -0.071);
+  add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 20), new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.5 }), 0.125, 0, -0.0778).rotation.x = Math.PI / 2;
+  const glow = new THREE.MeshStandardMaterial({ color: 0x0a3312, emissive: 0x2bff62, emissiveIntensity: 0.9, roughness: 0.4 });
+  for (let i = -2; i <= 2; i++) add(new THREE.BoxGeometry(0.0035, 0.006, 0.002), glow, 0.139, i * 0.009, -0.0776);
+  return pack;
+}
+
 /* ---------- build the robots ---------- */
 const statusEl = document.getElementById('status');
 const robots = [];
@@ -966,11 +1703,14 @@ const robots = [];
 // make sure the name font is ready before it's drawn onto the covers (give up after 1.5 s)
 const fontReady = Promise.race([document.fonts.load('700 64px "JetBrains Mono"'), new Promise(r => setTimeout(r, 1500))]);
 new THREE.GLTFLoader().load(CONFIG.modelUrl, (gltf) => fontReady.then(() => {
+  // hex colours are screen colours; the lighting works in linear light, so convert them
+  const paint = hex => new THREE.Color(hex).convertSRGBToLinear();
   const mat = {
-    yellow: new THREE.MeshStandardMaterial({ color: CONFIG.yellow, roughness: 0.45, metalness: 0.1 }),
-    dark:   new THREE.MeshStandardMaterial({ color: CONFIG.black, roughness: 0.6, metalness: 0.3 }),
-    light:  new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5, metalness: 0.1 }),
+    yellow: new THREE.MeshStandardMaterial({ color: paint(CONFIG.yellow), roughness: 0.45, metalness: 0.1 }),
+    dark:   new THREE.MeshStandardMaterial({ color: paint(CONFIG.black), roughness: 0.6, metalness: 0.3 }),
+    light:  new THREE.MeshStandardMaterial({ color: paint(0xdddddd), roughness: 0.5, metalness: 0.1 }),
   };
+  const battery = makeBattery(mat.yellow, mat.dark);   // clones share its geometry
   // link name -> list of { geometry, material name }
   const links = {};
   gltf.scene.traverse(o => {
@@ -1019,12 +1759,13 @@ new THREE.GLTFLoader().load(CONFIG.modelUrl, (gltf) => fontReady.then(() => {
     pivot.add(body);
 
     addLink(body, 'body');
+    body.add(battery.clone());
 
     /* The yellow shells on the upper legs get the robot's colour, with its name
        printed down the outer face of the hind legs (like the real robots). Measured from the mesh:
        that face is at |y| = 0.050-0.058 m, z = -0.22..0.045, x = -0.025..0.027
        in the upper_leg frame. */
-    const coverMat = new THREE.MeshStandardMaterial({ color: spec.panel, roughness: 0.5, metalness: 0.05 });
+    const coverMat = new THREE.MeshStandardMaterial({ color: paint(spec.panel), roughness: 0.5, metalness: 0.05 });
     const decalMat = new THREE.MeshStandardMaterial({ map: nameDecal(spec, 1024, 200, 156), transparent: true,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.5 });
     function legName(upper, left) {
@@ -1059,7 +1800,7 @@ new THREE.GLTFLoader().load(CONFIG.modelUrl, (gltf) => fontReady.then(() => {
       const foot = new THREE.Object3D();
       foot.position.set(...URDF.foot);
       kn.add(foot);
-      if (!front) feet.push(foot);
+      feet.push(foot);
       J[(front ? 'F' : 'B') + (left ? 'L' : 'R')] = { hx, hy, kn };
     });
     // the arm: a chain of joint groups, each holding its link's mesh
@@ -1092,20 +1833,344 @@ new THREE.GLTFLoader().load(CONFIG.modelUrl, (gltf) => fontReady.then(() => {
   console.error(err);
 });
 
+/* ---------- alert Spots ----------
+   By default the robots stand in the field and pay attention: the arm works as a head, and its
+   gripper camera follows the visitor's cursor (or a tap). Left alone, each one finds something of
+   its own to look at, or strolls off to sniff a flower. The legs and the arm are solved from where the feet and the camera should
+   be, so the feet stay planted while the body leans, breathes and turns. Metres, ROS axes. */
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // then: follow the cursor, but don't fidget
+const HIP = URDF.hipX.x, LEG_NAMES = ['FL', 'FR', 'BL', 'BR'];
+const STANCE = { height: 0.475, x: 0.02, y: 0.18 };     // hip height above the foot centres; feet relative to the hips / centre line
+const TEMPERS = [   // gaze speed, delay before noticing, patience once the cursor stops (s), resting heading, walking speed (units/s)
+  { speed: 5.5, delay: 0.12, patience: 4.6, heading: -0.42, pace: 1.45 },   // Apollo: steady
+  { speed: 8.0, delay: 0.0,  patience: 6.0, heading: 0.06,  pace: 1.75 },   // Balto: quickest to notice
+  { speed: 4.0, delay: 0.35, patience: 3.4, heading: 0.42,  pace: 1.25 },   // Cairo: easily distracted
+];
+const ROAM = { x: 6.6, back: -5.5, front: 0.6, apart: 3.5, clear: 3.25 };   // how far they wander, and the room they give each other (world units)
+const GAIT = { period: 0.62, swing: 0.29, lift: 0.066 };                    // trot: seconds per cycle, seconds a foot is in the air, step height (m)
+const FLOWERS = [[-5.5, 1.9], [1.45, 2.05], [5.5, 1.9], [-2.3, -2.6], [3.4, -3.4], [-6.3, -2.2], [6.8, -1.4]];   // clumps worth a sniff (world x, z)
+const SNIFF_FROM = 2.85;                                                   // where to stand to reach one
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const between = (a, b) => a + Math.random() * (b - a);
+// critically damped spring: x[k] moves to `to` without overshooting, at any frame rate
+function spring(x, v, k, to, speed, dt) {
+  const e = Math.exp(-speed * dt), d = x[k] - to, c = (v[k] || 0) + speed * d;
+  x[k] = to + (d + c * dt) * e;
+  v[k] = ((v[k] || 0) - speed * c * dt) * e;
+}
+
+// joint angles that put a foot at `d` (from the hip_x joint, body frame)
+function legIK(d, left) {
+  const l = left ? URDF.hipY : -URDF.hipY, [kx, , kz] = URDF.knee, a = Math.hypot(kx, kz), b = -URDF.foot[2], lean = Math.atan2(kx, -kz);
+  const h = Math.sqrt(Math.max(1e-4, d.y * d.y + d.z * d.z - l * l));
+  const r = clamp(Math.hypot(d.x, h), 0.2, (a + b) * 0.995), toFoot = Math.atan2(-d.x, h);
+  const hy = toFoot + Math.acos(clamp((a * a + r * r - b * b) / (2 * a * r), -1, 1)) + lean;
+  const shin = toFoot - Math.acos(clamp((b * b + r * r - a * a) / (2 * b * r), -1, 1));
+  let hx = Math.atan2(d.z, d.y) - Math.atan2(-h, l);
+  hx = Math.atan2(Math.sin(hx), Math.cos(hx));
+  return { hx, hy, kn: shin - hy };
+}
+// arm joints that put the wrist at (reach, up) from the shoulder, elbow up, with the gripper pitched by `down`
+function armIK(yaw, reach, up, down, tilt, jaw) {
+  const a = ARM[2][2][0], [ex, , ez] = ARM[3][2], b = Math.hypot(ex, ez), bent = Math.atan2(ez, ex);
+  const r = clamp(Math.hypot(reach, up), 0.25, (a + b) * 0.95), to = Math.atan2(up, reach);   // never quite straight: the elbow would whip
+  const upper = to + Math.acos(clamp((a * a + r * r - b * b) / (2 * a * r), -1, 1));
+  const fore = to - Math.acos(clamp((b * b + r * r - a * a) / (2 * b * r), -1, 1)) - bent;
+  return [yaw, -upper, upper - fore, 0, clamp(down + fore, -1.75, 1.75), tilt, jaw];
+}
+
+/* where the visitor is pointing */
+const cursor = { x: 0, y: 0, last: -1e9, since: 0, on: false };
+addEventListener('pointermove', e => {
+  const box = hero.getBoundingClientRect(), now = performance.now() / 1000;
+  if (e.clientY > box.bottom) { cursor.on = false; return; }
+  cursor.x = (e.clientX - box.left) / box.width * 2 - 1;
+  cursor.y = 1 - (e.clientY - box.top) / box.height * 2;
+  if (!cursor.on || now - cursor.last > 3) cursor.since = now;   // new movement: the robots notice one by one
+  cursor.on = true; cursor.last = now;
+});
+addEventListener('pointerdown', e => {   // a tap on a touch screen
+  if (e.pointerType === 'mouse') return;
+  const box = hero.getBoundingClientRect(), now = performance.now() / 1000;
+  if (e.clientY > box.bottom) return;
+  cursor.x = (e.clientX - box.left) / box.width * 2 - 1;
+  cursor.y = 1 - (e.clientY - box.top) / box.height * 2;
+  cursor.on = true; cursor.last = cursor.since = now;
+});
+document.documentElement.addEventListener('mouseleave', () => cursor.on = false);
+const cursorPoint = new THREE.Vector3();
+function aimCursor() {   // the point under the cursor, floating between the visitor and the robots
+  const away = camera.position.distanceTo(controls.target) * 0.5;
+  cursorPoint.set(cursor.x, cursor.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(away).add(camera.position);
+  cursorPoint.y = Math.max(cursorPoint.y, 0.3);
+}
+
+let dancing = false, danceTime = 0, danceMix = 0;   // danceMix: 0 = alert, 1 = Macarena
+const minds = TEMPERS.map((temper, i) => ({
+  i, temper, x: ROBOT_X[i], z: 0, heading: temper.heading, vx: 0, vz: 0, turning: 0,   // where it stands and how it is moving
+  goal: null, flower: null, nextRoam: 9 + i * 5, phase: 0, stepping: false, feet: null,
+  gaze: { x: ROBOT_X[i], y: 3.6, z: 8 }, gazeV: {},      // the point it is looking at (world), smoothed
+  body: { x: 0, y: 0, h: 0, roll: 0, pitch: 0, yaw: 0, reach: 0.26, up: 0.46, tilt: 0, jaw: 0, sit: 0, trot: 0 }, bodyV: {},
+  lean: { x: 0, y: 0, roll: 0 }, nextLean: between(2, 6), paw: null,
+  act: 'visitor', until: 1.5 + i * 0.8, look: new THREE.Vector3(ROBOT_X[i], 3.8, 10), sweep: 0, tilt: 0, chirp: 0,
+  armYaw: 0, down: 0, y: 0,
+}));
+let lastSit = 0;
+
+/* ---- walking ---- */
+// where a foot belongs under the body, in the world, `ahead` seconds from now
+function footHome(m, name, ahead, out) {
+  const fwd = ((name[0] === 'F' ? HIP : -HIP) + STANCE.x) * CONFIG.modelScale, left = (name[1] === 'L' ? 1 : -1) * STANCE.y * CONFIG.modelScale;
+  const a = m.heading + m.turning * ahead, c = Math.cos(a), s = Math.sin(a);
+  return out.set(m.x + m.vx * ahead + fwd * s + left * c, 0, m.z + m.vz * ahead + fwd * c - left * s);
+}
+function plantFeet(m) {
+  m.feet = {};
+  for (const n of LEG_NAMES) m.feet[n] = { at: footHome(m, n, 0, new THREE.Vector3()), from: new THREE.Vector3(), up: 0, swinging: false };
+  m.stepping = false; m.phase = 0;
+}
+// shortest distance between two straight walks (points when standing still)
+function walksApart(a, b, c, d) {
+  let best = Infinity;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+    best = Math.min(best, Math.hypot(lerp(a.x, b.x, i / 8) - lerp(c.x, d.x, j / 8), lerp(a.z, b.z, i / 8) - lerp(c.z, d.z, j / 8)));
+  }
+  return best;
+}
+function canWalk(m, to) {
+  const dist = Math.max(13, 15.5 / camera.aspect);
+  const reach = Math.min(ROAM.x, (dist - to.z) * Math.tan(camera.fov * D / 2) * camera.aspect * 0.88 - 0.9);   // stay in the picture
+  if (Math.abs(to.x) > reach || to.z < ROAM.back || to.z > ROAM.front) return false;
+  return minds.every(o => {
+    if (o === m) return true;
+    const end = o.goal || o;
+    return Math.hypot(to.x - end.x, to.z - end.z) > ROAM.apart && walksApart(m, to, o, end) > ROAM.clear;
+  });
+}
+// pick somewhere to go: a flower to sniff, back to its own patch, or just a new spot
+function planWalk(m, flower) {
+  if (CALM || dancing || danceMix > 0 || m.goal || minds.filter(o => o.goal).length > 1) return false;
+  const facing = Math.atan2(camera.position.x, camera.position.z);
+  for (let tries = 0; tries < 24; tries++) {
+    let to;
+    if (flower) {
+      const f = FLOWERS[Math.floor(Math.random() * FLOWERS.length)];
+      if (minds.some(o => o !== m && o.flower === f)) continue;
+      const h = facing + between(-1.5, 1.5);   // approach so the visitor can see
+      to = { x: f[0] - Math.sin(h) * SNIFF_FROM, z: f[1] - Math.cos(h) * SNIFF_FROM, h, flower: f };
+    } else if (Math.random() < 0.3) to = { x: ROBOT_X[m.i], z: 0, h: facing + m.temper.heading };
+    else to = { x: between(-ROAM.x, ROAM.x), z: between(ROAM.back, ROAM.front), h: facing + between(-0.9, 0.9) };
+    const far = Math.hypot(to.x - m.x, to.z - m.z);
+    if (far > 7 || (!flower && far < 1.2) || !canWalk(m, to)) continue;
+    m.goal = to; m.flower = to.flower || null;
+    return true;
+  }
+  return false;
+}
+function walk(m, t, dt) {
+  // steer: face the way it's going, then side-step gently into place
+  let vx = 0, vz = 0, turning = 0;
+  if (m.goal) {
+    const dx = m.goal.x - m.x, dz = m.goal.z - m.z, d = Math.hypot(dx, dz), near = d < 0.9;
+    const off = wrap((near ? m.goal.h : Math.atan2(dx, dz)) - m.heading);
+    turning = clamp(off * 2.6, -1.15, 1.15);
+    if (near) { const v = Math.min(d * 1.7, 0.8) / Math.max(d, 1e-4); vx = dx * v; vz = dz * v; }
+    else { const v = m.temper.pace * clamp(1.25 - Math.abs(off) * 1.6, 0, 1); vx = Math.sin(m.heading) * v; vz = Math.cos(m.heading) * v; }
+    if (d < 0.05 && Math.abs(off) < 0.05) {   // arrived
+      const flower = m.goal.flower;
+      m.goal = null; m.nextRoam = t + between(7, 15);
+      chooseAct(m, t, flower ? 'flower' : null, true);
+    }
+  }
+  const quick = 1 - Math.exp(-6 * dt);
+  m.vx += (vx - m.vx) * quick; m.vz += (vz - m.vz) * quick; m.turning += (turning - m.turning) * quick;
+  if (!m.goal && Math.hypot(m.vx, m.vz) < 0.01 && Math.abs(m.turning) < 0.01) m.vx = m.vz = m.turning = 0;
+  m.x += m.vx * dt; m.z += m.vz * dt; m.heading = wrap(m.heading + m.turning * dt);
+
+  // step: diagonal pairs take turns, and each foot lands where it will be needed mid-stride
+  const moving = m.vx || m.vz || m.turning;
+  if (!m.stepping && moving) { m.stepping = true; m.phase = 0; }
+  if (!m.stepping) return;
+  const before = m.phase;
+  m.phase += dt / GAIT.period;
+  for (const n of LEG_NAMES) {
+    const foot = m.feet[n], start = n === 'FL' || n === 'BR' ? 0 : 0.5;
+    const since = ((m.phase - start) % 1 + 1) % 1 * GAIT.period, was = ((before - start) % 1 + 1) % 1 * GAIT.period;
+    if ((since < was || before === start) && !foot.swinging) {   // this foot's turn
+      if (moving || foot.at.distanceTo(footHome(m, n, 0, _c)) > 0.03) { foot.swinging = true; foot.from.copy(foot.at); }
+    }
+    if (!foot.swinging) continue;
+    const k = Math.min(1, since / GAIT.swing);
+    footHome(m, n, GAIT.swing * (1 - k) + (GAIT.period - GAIT.swing) / 2, _c);
+    foot.at.lerpVectors(foot.from, _c, ease(k));
+    foot.up = Math.sin(Math.PI * k) * GAIT.lift;
+    if (k === 1) { foot.swinging = false; foot.up = 0; }
+  }
+  // stop once everything is back under the body
+  if (!moving && LEG_NAMES.every(n => !m.feet[n].swinging && m.feet[n].at.distanceTo(footHome(m, n, 0, _c)) <= 0.03)) m.stepping = false;
+}
+
+function chooseAct(m, t, force, stay) {
+  const options = [['horizon', 3], ['neighbour', 2.2], ['visitor', 2.4], ['sky', 1]];
+  if (t - lastSit > 22 && !m.stepping && minds.every(o => o.act !== 'situp')) options.push(['situp', 2]);   // rears up now and then, one at a time
+  if (!stay && t > 5) options.push(['stroll', 3], ['flower', 3.5]);
+  const list = options.filter(o => o[0] !== m.act);
+  let pick = Math.random() * list.reduce((s, o) => s + o[1], 0);
+  let act = force || (list.find(o => (pick -= o[1]) <= 0) || list[0])[0];
+  if (!force && (act === 'stroll' || act === 'flower')) {
+    if (planWalk(m, act === 'flower')) return;
+    act = 'horizon';   // nowhere free to go just now
+  }
+  m.act = act;
+  m.until = t + { horizon: between(4, 6.5), neighbour: between(1.8, 3.2), flower: between(3.5, 5.5), visitor: between(2, 4), sky: between(2, 3.2), situp: 5 }[act];
+  m.tilt = (act === 'visitor' || act === 'neighbour') && Math.random() < 0.55 ? between(0.2, 0.42) * (Math.random() < 0.5 ? -1 : 1) : 0;
+  m.sweep = Math.random() < 0.5 ? -1 : 1;
+  m.started = t;
+  if (act !== 'flower') m.flower = null;
+  if (act === 'situp') lastSit = t;
+  if (act === 'horizon') m.look.set(m.x + between(-10, 10), between(3, 4.5), m.z + 16);
+  if (act === 'sky') m.look.set(m.x + between(-8, 8), between(10, 14), m.z + 12);
+  if (act === 'flower') m.look.set(m.flower[0], 0.86, m.flower[1]);
+  if (act === 'neighbour') m.friend = minds[m.i === 1 ? (Math.random() < 0.5 ? 0 : 2) : 1];
+}
+
+const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _e = new THREE.Euler(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+function alertPose(m, t, dt) {
+  const { temper, body, bodyV, gaze, gazeV } = m, now = performance.now() / 1000;
+
+  // 1. what to look at
+  const following = cursor.on && now - cursor.last < temper.patience && now - cursor.since > temper.delay;
+  if (following) {   // it can watch the visitor and walk at the same time
+    if (!m.goal && t > m.nextRoam) { m.nextRoam = t + between(7, 15); planWalk(m, false); }
+    m.act = 'cursor'; m.until = 0; m.tilt *= Math.exp(-dt); m.look.copy(cursorPoint);
+  } else if (m.goal) {   // watch where it's going
+    m.act = 'walk'; m.until = 0; m.tilt = 0;
+    if (m.goal.flower) m.look.set(m.goal.flower[0], 1.2, m.goal.flower[1]);
+    else m.look.set(m.x + Math.sin(m.heading) * 7, 2.4, m.z + Math.cos(m.heading) * 7);
+  }
+  else if (CALM) m.look.set(m.x, 3.8, 10);
+  else if (t > m.until) chooseAct(m, t);
+  if (m.act === 'horizon' && !following) m.look.x += m.sweep * 2.6 * dt;
+  if (m.act === 'visitor' || m.act === 'situp') m.look.copy(camera.position);
+  if (m.act === 'neighbour') m.look.set(m.friend.x + Math.sin(m.friend.heading) * 1.4, 3, m.friend.z + Math.cos(m.friend.heading) * 1.4);
+  const pace = m.act === 'cursor' ? temper.speed : temper.speed * 0.55;
+  for (const k of ['x', 'y', 'z']) spring(gaze, gazeV, k, m.look[k], pace, dt);
+
+  if (danceMix === 0) walk(m, t, dt);
+
+  // 2. small shifts of weight, sometimes with a step of a front paw
+  if (m.stepping) { m.lean.x = m.lean.y = m.lean.roll = 0; m.paw = null; m.nextLean = t + between(1.5, 5); }
+  if (!CALM && t > m.nextLean) {
+    m.nextLean = t + between(3.5, 8);
+    m.lean = { x: between(-0.018, 0.018), y: between(-0.022, 0.022), roll: between(-1.6, 1.6) * D };
+    if (Math.random() < 0.6 && m.act !== 'situp') m.paw = { leg: m.lean.y > 0 ? 'FR' : 'FL', start: t };   // lifts the unloaded side
+    if (Math.random() < 0.3) m.chirp = t;
+  }
+
+  // 3. where the target is, seen from the robot
+  const s = CONFIG.modelScale, turn = m.heading, cs = Math.cos(turn), sn = Math.sin(turn);
+  const dx = (gaze.x - m.x) / s, dz = (gaze.z - m.z) / s;
+  const fwd = dx * sn + dz * cs, left = dx * cs - dz * sn, high = gaze.y / s;
+  const bearing = Math.atan2(left, fwd), rise = Math.atan2(high - 1.05, Math.hypot(fwd, left));
+  const sniff = m.act === 'flower', sit = m.act === 'situp' && t < m.until - 1.2 ? 1 : 0;
+
+  // 4. the body helps the head: turns, tips and crouches a little toward the target
+  const wobble = CALM ? 0 : 1, stride = m.phase * Math.PI * 2;
+  const soft = (k, to, speed = 3) => spring(body, bodyV, k, to, speed, dt);
+  soft('trot', m.stepping ? 1 : 0, 7);
+  soft('x', m.lean.x + (sniff ? 0.035 : 0)); soft('y', m.lean.y);
+  soft('roll', m.lean.roll);
+  soft('yaw', m.stepping ? 0 : clamp(bearing * 0.28, -0.2, 0.2));
+  soft('pitch', sniff ? -0.13 : clamp(rise * 0.3, -0.1, 0.13));
+  soft('h', sniff ? -0.05 : m.act === 'cursor' ? 0.012 : 0);
+  soft('sit', sit, 2.6);
+  soft('tilt', m.tilt, 4);
+  soft('jaw', t - m.chirp < 0.22 && m.chirp ? -0.45 : 0, 16);
+  const sw = clamp(body.sit, 0, 1);
+  const pitch = lerp(body.pitch, SIT.P * 0.92, sw), yaw = body.yaw * (1 - sw), roll = body.roll * (1 - sw) + body.trot * Math.sin(stride) * 0.018 + wobble * Math.sin(t * 0.9 + m.i * 2) * 0.004;
+  _q.setFromEuler(_e.set(roll, -pitch, yaw, 'ZYX')); _qi.copy(_q).conjugate();
+  const cx = body.x + wobble * Math.sin(t * 0.61 + m.i) * 0.004, cy = body.y + wobble * Math.sin(t * 0.47 + m.i * 3) * 0.005;
+  const H = STANCE.height + body.h + wobble * Math.sin(t * 1.5 + m.i * 1.7) * 0.003 + body.trot * Math.cos(stride * 2) * 0.006;   // breathing
+
+  // 5. feet stay where they are; bend the legs to suit
+  const legs = {};
+  for (const name of LEG_NAMES) {
+    const front = name[0] === 'F', isLeft = name[1] === 'L', hipX = front ? HIP : -HIP, side = isLeft ? 1 : -1;
+    const foot = m.feet[name], fx = (foot.at.x - m.x) / s, fz = (foot.at.z - m.z) / s;
+    let up = foot.up;
+    if (m.paw && m.paw.leg === name) {
+      const k = (t - m.paw.start) / 0.55;
+      if (k >= 1) m.paw = null; else up = Math.sin(Math.max(0, k) * Math.PI) ** 2 * 0.055 * (1 - sw);
+    }
+    _a.set(fx * sn + fz * cs - cx, fx * cs - fz * sn - cy, up - H).applyQuaternion(_qi);
+    _a.x -= hipX; _a.y -= side * URDF.hipX.y;
+    const leg = legIK(_a, isLeft);
+    legs[name] = sw > 0.001 ? mixLeg(leg, front ? armJoint(POSE.down, isLeft ? 'L' : 'R') : SIT.rear, sw) : leg;
+  }
+
+  // 6. aim the gripper camera: turn the target into the body's frame, then solve the arm
+  const lift = _b.set(-HIP, 0, 0).applyQuaternion(_q); lift.x += HIP + cx; lift.y += cy; lift.multiplyScalar(1 - sw);
+  const lx = lift.x, ly = lift.y;
+  _c.set(HIP, 0, 0).applyQuaternion(_q);                                   // body centre in the robot's frame
+  _a.set(fwd - (lx - HIP + _c.x), left - (ly + _c.y), high - (m.y / s + _c.z)).applyQuaternion(_qi);
+  _a.x -= ARM[0][2][0]; _a.z -= ARM[0][2][2];                              // from the shoulder
+  const far = Math.hypot(_a.x, _a.y), yawTo = far < 0.05 ? m.armYaw : clamp(Math.atan2(_a.y, _a.x), -2.4, 2.4);
+  m.armYaw += clamp(yawTo - m.armYaw, -4.5 * dt, 4.5 * dt);
+  // neck: tall when looking out, stretched down to the flower when sniffing
+  const hold = 0.31, dip = 0.82;                                           // gripper distance and angle at the flower
+  const wantReach = sniff ? clamp(far - hold * Math.cos(dip), 0.24, 0.6) : 0.25 - clamp(rise, -0.5, 0.5) * 0.12;
+  const wantUp = sniff ? clamp(_a.z + hold * Math.sin(dip), -0.42, 0.4) + Math.sin((t - m.started) * 5) * 0.012 * wobble : 0.46 + clamp(rise, -0.5, 0.4) * 0.1;
+  soft('reach', wantReach, 3.2); soft('up', wantUp, 3.2);
+  const downTo = clamp(Math.atan2(body.up - _a.z, Math.max(far - body.reach, 0.05)), -1.1, 1.35);
+  m.down += clamp(downTo - m.down, -4 * dt, 4 * dt);                       // the wrist has a top speed, like the real one
+  const arm = armIK(m.armYaw, body.reach, body.up, m.down, body.tilt, body.jaw);
+  return { pitch, roll, yaw, hop: 0, turn, legs, arm, x: lx, y: ly };
+}
+
+// the flowers they like to sniff
+FLOWERS.forEach(([x, z], i) => {
+  const kinds = [{ heads: 4, height: 0.62, radius: 0.09, petals: 11, width: 0.15, color: [0.92, 0.92, 0.88], heart: [0.95, 0.55, 0.03], cup: 0.05 },
+                 { heads: 4, height: 0.6, radius: 0.08, petals: 9, width: 0.17, color: [0.20, 0.16, 0.80], heart: [0.12, 0.04, 0.35], cup: 0.3 }];
+  const geo = wildflower(kinds[i % 2])(1);
+  geo.setAttribute('color', geo.attributes.aColor);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => sh.vertexShader = sh.vertexShader.replace('#include <lights_lambert_vertex>',   // petals glow from both sides
+    '#include <lights_lambert_vertex>\n vLightFront = max(vLightFront, vLightBack); vLightBack = vLightFront; vIndirectBack = vIndirectFront;');
+  const g = new THREE.Group();
+  [[0, 0, 1.4], [0.3, -0.14, 1.25], [-0.22, 0.22, 1.1]].forEach(([dx, dz, k], n) => {
+    const f = new THREE.Mesh(geo, mat);
+    f.position.set(dx, 0, dz); f.scale.setScalar(k); f.rotation.y = n * 2.1; f.receiveShadow = f.castShadow = true;
+    g.add(f);
+  });
+  g.position.set(x, 0, z);
+  scene.add(g);
+});
+
+minds.forEach(plantFeet);
+
 /* ---------- animation ---------- */
-let dancing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let danceTime = 0;
 const btn = document.getElementById('danceBtn');
-const syncBtn = () => btn.textContent = dancing ? '⏸ pause dance' : '▶ macarena';
+const syncBtn = () => btn.textContent = dancing ? '■ stop dancing' : '♪ macarena';
 syncBtn();
-btn.addEventListener('click', () => { dancing = !dancing; syncBtn(); });
+btn.addEventListener('click', () => {
+  dancing = !dancing;
+  if (dancing && danceMix === 0) danceTime = 0;
+  if (dancing) minds.forEach(m => { m.goal = m.flower = null; m.vx = m.vz = m.turning = 0; });   // dance right where they are
+  syncBtn();
+});
 
 // only render while the hero is on screen
 let heroVisible = true;
 new IntersectionObserver(([e]) => heroVisible = e.isIntersecting).observe(hero);
 
+/* The Macarena, as body and joint angles at a given time. */
 const INTRO = 2;   // beats spent sitting up before the first count
-function pose(t) {
+function dancePose(t) {
+  const p = danceStep(t);
+  return { ...p, legs: { FL: p.arms.L, FR: p.arms.R, BL: p.rear, BR: p.rear }, x: 0, y: 0 };
+}
+function danceStep(t) {
   const beats = t / (60 / CONFIG.bpm);
   const out = { pitch: 0, roll: 0, yaw: 0, hop: 0, turn: 0, rear: STAND, arms: {}, arm: ARM_STOW };
 
@@ -1154,17 +2219,24 @@ function pose(t) {
 }
 
 const _v = new THREE.Vector3();
+function mixPose(a, b, k) {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const out = { legs: {}, arm: a.arm.map((q, i) => lerp(q, b.arm[i], k)) };
+  for (const n of ['pitch', 'roll', 'yaw', 'hop', 'turn', 'x', 'y']) out[n] = lerp(a[n], b[n], k);
+  for (const n of LEG_NAMES) out.legs[n] = mixLeg(a.legs[n], b.legs[n], k);
+  return out;
+}
 function applyPose(r, p) {
   const { lift, pivot, J, feet } = r.userData;
   // ROS: nose-up is a negative rotation about +y
   pivot.rotation.set(p.roll, -p.pitch, p.yaw);
   r.rotation.y = p.turn;
   const set = (j, q) => { j.hx.rotation.x = q.hx; j.hy.rotation.y = q.hy; j.kn.rotation.y = q.kn; };
-  set(J.BL, p.rear); set(J.BR, p.rear);
-  set(J.FL, p.arms.L); set(J.FR, p.arms.R);
+  for (const n of LEG_NAMES) set(J[n], p.legs[n]);
   J.arm.forEach(({ g, axis }, i) => g.rotation[axis] = p.arm[i]);
-  // ground the hind feet: measure the lowest one, then lift the body so it rests on the floor
-  lift.position.z = 0;
+  // measure the lowest foot, then lift the body so it rests on the floor
+  lift.position.set(p.x, p.y, 0);
   r.position.y = 0;
   r.updateMatrixWorld(true);
   const lowest = Math.min(...feet.map(f => f.getWorldPosition(_v).y));
@@ -1172,17 +2244,67 @@ function applyPose(r, p) {
 }
 
 applySky();
+function renderFrame() {
+  updatePlants();
+  if (clouds) {
+    clouds.render(quality);
+    sky.material.uniforms.uClouds.value = clouds.texture;
+  }
+  renderer.render(scene, camera);
+}
+
+// if the page runs slowly here, draw less: checks the typical frame time every 45 frames
+const pace = { times: [], settle: 60 };
+function keepPace(ms) {
+  if (robots.length < 3 || quality.level === QUALITY.length - 1) return;
+  if (pace.settle > 0) { pace.settle--; return; }   // ignore the hitches just after loading or a change
+  pace.times.push(ms);
+  if (pace.times.length < 45) return;
+  const typical = pace.times.sort((a, b) => a - b)[22];
+  pace.times = [];
+  if (typical > 24) { setQuality(quality.level + 1); pace.settle = 30; }
+}
+
+// tell the grass where the feet are
+function trample(i, r) {
+  tread.bots.value[i].set(r.position.x, r.position.z);
+  r.userData.feet.forEach((f, n) => {
+    f.getWorldPosition(_v);
+    tread.feet.value[i * 4 + n].set(_v.x, _v.z, clamp(1 - (_v.y - URDF.footR * CONFIG.modelScale) / 0.4, 0, 1));
+  });
+}
+let alertTime = 0;
+function updateRobots(dt) {
+  if (robots.length < 3) return;
+  alertTime += dt;
+  danceMix = clamp(danceMix + (dancing ? dt / 0.6 : -dt / 1.1), 0, 1);
+  if (dancing && danceMix === 1) danceTime += dt;   // stand square first, then start on the beat
+  aimCursor();
+  const k = ease(danceMix), dance = k > 0 && dancePose(danceTime);
+  if (dance) {   // the dance can end facing any way: turn back by the short way round, with a hop
+    if (!dancing && Math.abs(wrap(dance.turn)) > 0.1) dance.hop += Math.sin(danceMix * Math.PI) * 0.5;
+  }
+  robots.forEach((r, i) => {
+    const calm = alertPose(minds[i], alertTime, dt);
+    const turn = dance && calm.turn + wrap(dance.turn - calm.turn);
+    if (danceMix === 1) plantFeet(minds[i]);
+    r.position.x = minds[i].x; r.position.z = minds[i].z;
+    applyPose(r, dance ? mixPose(calm, { ...dance, turn }, k) : calm);
+    trample(i, r);
+    minds[i].y = r.position.y;
+  });
+}
+
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.1);
   if (!heroVisible) return;
-  if (dancing) danceTime += dt;
-  const p = pose(danceTime);
-  robots.forEach(r => applyPose(r, p));
+  if (raw < 0.5) keepPace(raw * 1000);
+  updateRobots(dt);
   wind.value += dt;
   controls.update();
-  renderer.render(scene, camera);
+  renderFrame();
 }
 animate();
 </script>
